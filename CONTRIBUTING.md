@@ -43,9 +43,15 @@ to commits you already made, then update the pull request:
 
 ```sh
 git commit --amend -s --no-edit      # last commit only
-git rebase --signoff origin/main     # every commit on the branch
+git fetch upstream                   # upstream: https://github.com/onnx/tensorflow-onnx
+git rebase --signoff upstream/main   # every commit on the branch
 git push --force-with-lease
 ```
+
+Rebase onto `upstream/main`, not your fork's `main`. If your fork's `main` is behind, the
+rebase also copies other people's commits into your pull request and signs them with your name.
+If you have no `upstream` remote yet, add it with
+`git remote add upstream https://github.com/onnx/tensorflow-onnx.git`.
 
 The repository follows the [REUSE specification](https://reuse.software/spec/).
 Every file must have copyright and license information. Most files get it from
