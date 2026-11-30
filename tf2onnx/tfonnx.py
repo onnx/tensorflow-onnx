@@ -441,6 +441,14 @@ def process_tf_graph(tf_graph, continue_on_error=False, verbose=False, target=No
         logger.warning("Currently installed onnx package %s is too low to support opset %s, "
                        "please upgrade onnx package to avoid potential conversion issue.",
                        utils.get_onnx_version(), opset)
+    elif opset > constants.PREFERRED_OPSET:
+        # The default opset is at most PREFERRED_OPSET, which every supported onnxruntime loads,
+        # so only higher, explicitly requested opsets are checked (#2531).
+        ort_error = utils.onnxruntime_load_error(opset)
+        if ort_error:
+            logger.warning("The installed onnxruntime cannot load a model with opset %s, so the converted "
+                           "model will not run there. Use a lower --opset or upgrade onnxruntime. "
+                           "onnxruntime reported: %s", opset, ort_error)
 
     clear_functions()
     if inputs_as_nchw is None:
