@@ -5,13 +5,12 @@
 
 import importlib.util
 import unittest
-from unittest import mock
+import unittest.mock
 
 import tensorflow as tf
 from packaging.version import Version
 
-import tf2onnx
-from tf2onnx import constants, utils
+from tf2onnx import constants, convert, utils
 
 # pylint: disable=missing-docstring
 
@@ -31,7 +30,7 @@ ORT_1_16_OPSET_20_ERROR = (
 class OnnxruntimeLoadErrorTests(unittest.TestCase):
 
     def test_onnxruntime_not_installed(self):
-        with mock.patch("tf2onnx.utils.importlib.util.find_spec", return_value=None):
+        with unittest.mock.patch("tf2onnx.utils.importlib.util.find_spec", return_value=None):
             self.assertIsNone(utils.onnxruntime_load_error(constants.PREFERRED_OPSET + 1))
 
     def test_opset_unknown_to_onnx(self):
@@ -43,7 +42,7 @@ class OnnxruntimeLoadErrorTests(unittest.TestCase):
 
     @unittest.skipUnless(HAS_ORT, "onnxruntime is not installed")
     def test_load_error_is_returned_without_cpp_location(self):
-        with mock.patch("onnxruntime.InferenceSession", side_effect=RuntimeError(ORT_1_16_OPSET_20_ERROR)):
+        with unittest.mock.patch("onnxruntime.InferenceSession", side_effect=RuntimeError(ORT_1_16_OPSET_20_ERROR)):
             error = utils.onnxruntime_load_error(constants.PREFERRED_OPSET + 1)
         self.assertTrue(error.startswith("ONNX Runtime only *guarantees* support"), error)
         self.assertIn("till opset 19.", error)
@@ -64,11 +63,12 @@ class ConversionWarningTests(unittest.TestCase):
         @tf.function
         def func(x):
             return tf.identity(x * 2.0)
-        return tf2onnx.convert.from_function(func, input_signature=spec, opset=opset)
+        return convert.from_function(func, input_signature=spec, opset=opset)
 
     def test_warns_when_onnxruntime_cannot_load_opset(self):
         opset = constants.PREFERRED_OPSET + 1
-        with mock.patch("tf2onnx.utils.onnxruntime_load_error", return_value="too new for this onnxruntime") as check, \
+        with unittest.mock.patch("tf2onnx.utils.onnxruntime_load_error",
+                                 return_value="too new for this onnxruntime") as check, \
                 self.assertLogs("tf2onnx.tfonnx", level="WARNING") as logs:
             self._convert(opset)
         check.assert_called_once_with(opset)
@@ -76,14 +76,14 @@ class ConversionWarningTests(unittest.TestCase):
                             "too new for this onnxruntime" in line for line in logs.output), logs.output)
 
     def test_default_opset_is_not_checked(self):
-        with mock.patch("tf2onnx.utils.onnxruntime_load_error") as check:
+        with unittest.mock.patch("tf2onnx.utils.onnxruntime_load_error") as check:
             model_proto, _ = self._convert(None)
         check.assert_not_called()
         self.assertLessEqual(model_proto.opset_import[0].version, constants.PREFERRED_OPSET)
 
     def test_no_warning_when_onnxruntime_loads_opset(self):
-        with mock.patch("tf2onnx.utils.onnxruntime_load_error", return_value=None) as check, \
-                mock.patch("tf2onnx.tfonnx.logger.warning") as warning:
+        with unittest.mock.patch("tf2onnx.utils.onnxruntime_load_error", return_value=None) as check, \
+                unittest.mock.patch("tf2onnx.tfonnx.logger.warning") as warning:
             self._convert(constants.PREFERRED_OPSET + 1)
         check.assert_called_once()
         self.assertFalse(any("onnxruntime" in str(c) for c in warning.call_args_list), warning.call_args_list)
