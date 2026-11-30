@@ -306,6 +306,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     @skip_caffe2_backend()
     @check_opset_min_version(7, "multinomial")
+    @check_opset_max_version(21, "onnxruntime has no Multinomial kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_multinomial(self):
         x_val = np.array([[10., 10.]], dtype=np.float32)
         def func(x):
@@ -319,6 +320,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     @skip_caffe2_backend()
     @check_opset_min_version(7, "multinomial")
+    @check_opset_max_version(21, "onnxruntime has no Multinomial kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_multinomial1(self):
         shape = [2, 10]
         x_val = np.ones(np.prod(shape)).astype("float32").reshape(shape)
@@ -726,6 +728,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
                             graph_validator=lambda g: (check_op_count(g, "RandomUniform", 0) and
                                                        check_op_count(g, "RandomUniformLike", 0)))
 
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_nn_dropout(self):
         x_val = np.ones([1, 24, 24, 3], dtype=np.float32)
         # Define a scope for reusing the variables
@@ -741,6 +744,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
                                                        check_op_count(g, "RandomUniformLike", 0)))
 
     @check_tf_min_version("1.13")
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_nn_dropout_with_rate(self):
         rate = tf.constant(0., name="rate")
         x_val = np.ones([1, 24, 24, 3], dtype=np.float32)
@@ -1190,7 +1194,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
     def test_gather(self):
         x_val = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=np.float32)
         idx = np.array([1, 0, 2], dtype=np.int32)
-        idx_flattened = np.array([i * x_val.shape[1] + idx for i in range(0, x_val.shape[0])])
+        idx_flattened = np.array([i * x_val.shape[1] + idx for i in range(x_val.shape[0])])
         def func(x):
             x_ = tf.gather(tf.reshape(x, [-1]), tf.constant(idx_flattened))
             return tf.identity(x_, name=_TFOUTPUT)
@@ -1428,8 +1432,8 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2})
 
     def test_equal_string(self):
-        x_val1 = np.array(['1'], dtype=np.string_)
-        x_val2 = np.array(['2'], dtype=np.string_)
+        x_val1 = np.array(['1'], dtype=np.bytes_)
+        x_val2 = np.array(['2'], dtype=np.bytes_)
         def func(x1, x2):
             mi = tf.equal(x1, x2)
             return tf.identity(mi, name=_TFOUTPUT)
@@ -2266,6 +2270,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: y_val})
 
     @skip_caffe2_backend()
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform(self):
         def func():
             shape = tf.constant([2, 3], name="shape")
@@ -2276,6 +2281,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         # since results are random, compare the shapes only
         self._run_test_case(func, [_OUTPUT], {}, check_value=False, check_shape=True)
 
+    @check_opset_max_version(21, "onnxruntime has no RandomNormal kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_random_std_normal(self):
         def func():
             shape = tf.constant([20, 10, 50], name="shape")
@@ -2287,6 +2293,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self.assertTrue(-0.1 < np.mean(results) < 0.1)
         self.assertTrue(0.9 < np.std(results) < 1.1)
 
+    @check_opset_max_version(21, "onnxruntime has no RandomNormal kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomnormal(self):
         def func():
             shape = tf.constant([20, 10, 50], name="shape")
@@ -2299,6 +2306,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self.assertTrue(1.9 < np.std(results) < 2.1)
 
     @check_opset_min_version(9, "RandomNormalLike")
+    @check_opset_max_version(21, "onnxruntime has no RandomNormalLike kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomnormal_unknown_shape(self):
         shape_val = np.array([20, 10, 50], np.int32)
         def func(shape):
@@ -2315,6 +2323,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self.assertTrue(0.9 < np.std(results) < 1.1)
 
     @check_opset_min_version(10, "TopK")
+    @check_opset_max_version(21, "onnxruntime has no RandomUniformLike kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_random_shuffle(self):
         x_val = make_xval([5, 4, 3])
         def func(x):
@@ -2329,6 +2338,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         results = self.run_backend(g, g.outputs, feed_dict)
         np.testing.assert_allclose(x_val, np.sort(results[0], axis=0))
 
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_int(self):
         def func():
             shape = tf.constant([100, 3], name="shape")
@@ -2342,6 +2352,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         numbers = set(results[0].flatten())
         self.assertEqual(sorted(numbers), list(range(2, 10)))
 
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_int_scalar(self):
         def func():
             shape = tf.constant(np.array([], np.int32), name="shape")
@@ -2354,6 +2365,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         results = self.run_backend(g, g.outputs, {})
         self.assertTrue(2 <= results[0] < 10)
 
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_int_nonconst_max(self):
         m_val = np.array(8, dtype=np.int32)
         def func(m):
@@ -2371,6 +2383,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         numbers = set(results[0].flatten())
         self.assertEqual(sorted(numbers), list(range(8)))
 
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_int_nonconst_min_max(self):
         n_val = np.array(2, dtype=np.int32)
         m_val = np.array(10, dtype=np.int32)
@@ -2390,6 +2403,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self.assertEqual(sorted(numbers), list(range(2, 10)))
 
     @check_opset_min_version(9, "RandomUniformLike")
+    @check_opset_max_version(21, "onnxruntime has no RandomUniformLike kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_int_nonconst_min_max_shape(self):
         n_val = np.array(2, dtype=np.int32)
         m_val = np.array(10, dtype=np.int32)
@@ -2411,6 +2425,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     @skip_caffe2_backend()
     @check_opset_after_tf_version("2.2", 9, "RandomUniform")
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_dyn_shape(self):
         # test for dynamic shape coming from a shape op
         x_val = np.array([0, 1, 2, 3, 5], dtype=np.int64)
@@ -2421,6 +2436,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, check_value=False, check_shape=True)
 
     @skip_caffe2_backend()
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_randomuniform_calc_shape(self):
         # test for dynamic shape coming from some subgraph
         x_val = np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]], dtype=np.float32)
@@ -2435,6 +2451,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     @check_opset_min_version(9, "Compress")
     @skip_onnx_checker("Checker fails type inference for Compress")
+    @check_opset_max_version(21, "onnxruntime has no RandomUniform kernel for opset 22 (NOT_IMPLEMENTED)")
     def test_sample_distorted_bounding_box_v2(self):
         x_val = np.array([200, 300, 3], dtype=np.int32)
         y_val = np.random.uniform(size=[1, 1000, 4]).astype(np.float32)
@@ -3170,6 +3187,11 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     @check_tf_min_version("1.15")
     @check_opset_min_version(10, "quantize_and_dequantize")
+    @unittest.skipIf(get_test_config().is_onnxruntime_backend and get_test_config().opset >= 21
+                     and get_test_config().backend_version < Version("1.28.0"),
+                     "onnxruntime's CPU EP has no QLinearMatMul kernel for opset 21+ before 1.28.0 "
+                     "(NOT_IMPLEMENTED: Version mismatch), even though opset 21+ model loading itself "
+                     "is supported")
     def test_qdq_optimizer_split_concat(self):
         x_shape = [7, 3, 5]
         y_shape = [7, 2, 5]
@@ -4217,7 +4239,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
                 # y = block_shape cannot be dynamic without change to Transpose op spec
                 crops = [[0, 1] for dim in block_shape]
                 y_val = np.array(block_shape).astype(y_type)
-                x_val = np.array([x + 1 for x in range(0, np.prod(x_shape))], dtype=x_type).reshape(x_shape)
+                x_val = np.array([x + 1 for x in range(np.prod(x_shape))], dtype=x_type).reshape(x_shape)
                 z_val = np.array(crops).astype(z_type)
                 def func(x, z):
                     y = tf.constant(dtype=y_type, value=y_val, shape=y_val.shape, name=_TFINPUT1)
@@ -4246,7 +4268,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
                 # pad 1 layer at begin and end of each dim
                 pads = [[1, 1] for dim in block_shape]
                 y_val = np.array(block_shape).astype(y_type)
-                x_val = np.array([x + 1 for x in range(0, np.prod(x_shape))], dtype=x_type).reshape(x_shape)
+                x_val = np.array([x + 1 for x in range(np.prod(x_shape))], dtype=x_type).reshape(x_shape)
                 z_val = np.array(pads).astype(z_type)
                 # x and z can be dynamic.
                 # y = block_shape cannot be dynamic without change to Transpose op spec
@@ -4906,6 +4928,32 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(x_, name=_TFOUTPUT)
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
 
+    @check_opset_min_version(10, "Slice")
+    def test_cumprod_negative_axis(self):
+        x_val = np.arange(1, 25, dtype=np.float32).reshape((2, 3, 4))
+        def func(x):
+            x_ = tf.math.cumprod(x, axis=-1)
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+
+    @check_opset_min_version(10, "Slice")
+    def test_cumprod_negative_axis_reverse_exclusive(self):
+        x_val = np.arange(1, 25, dtype=np.float32).reshape((2, 3, 4))
+        def func(x):
+            x_ = tf.math.cumprod(x, axis=-2, reverse=True, exclusive=True)
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+
+    @check_opset_min_version(10, "Slice")
+    @skip_tflite("TFLite interpreter fails to resize the scalar axis input")
+    def test_cumprod_negative_axis_as_input(self):
+        x_val = np.arange(1, 25, dtype=np.float32).reshape((2, 3, 4))
+        axis_val = np.array(-1, dtype=np.int32)
+        def func(x, axis):
+            x_ = tf.math.cumprod(x, axis=axis)
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: axis_val})
+
     @check_opset_min_version(11, "Round")
     def test_round(self):
         x_val = np.array([-0.7, -0.5, -0.0, 0.0, +0.0, 0.3, 0.5, 0.7, float('nan')], dtype=np.float32)
@@ -5451,6 +5499,21 @@ class BackendTests(Tf2OnnxBackendTestBase):
         filters_val = np.random.randint(low=0, high=256, size=[3, 3, 3, 5]).astype(np.float32)
         out_backprop_val = np.random.randint(low=0, high=256, size=[1, 5, 5, 5]).astype(np.float32)
         self._run_test_case(func, [_OUTPUT], {_INPUT: filters_val, _INPUT1: out_backprop_val})
+
+    @check_opset_min_version(10, "Conv2DBackpropInput")
+    def test_Conv2DBackpropInput_const_strided_dynamic_spatial(self):
+        # With a 3x3 kernel and stride 2, expanding 5x5 to 10x10 crops one
+        # element at the end of each spatial axis under TensorFlow SAME.
+        filters_val = np.arange(9, dtype=np.float32).reshape(3, 3, 1, 1)
+        out_backprop_val = np.arange(25, dtype=np.float32).reshape(1, 5, 5, 1)
+
+        def func():
+            out_backprop = tf_placeholder(tf.float32, [1, None, None, 1], name=_TFINPUT)
+            return conv2d_backprop_input(input_sizes=tf.constant([1, 10, 10, 1], dtype=tf.int32),
+                                         filter=tf.constant(filters_val), out_backprop=out_backprop,
+                                         strides=[1, 2, 2, 1], padding='SAME', name=_TFOUTPUT)
+
+        self._run_test_case(func, [_OUTPUT], {_INPUT: out_backprop_val}, as_session=True, premade_placeholders=True)
 
     @check_tf_min_version("1.15", "tf.repeat needs tf 1.15")
     @check_opset_min_version(10, "Conv2DBackpropInput")
@@ -6106,7 +6169,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
     def test_rfft_ops_fft_length_many(self):
         for i in range(4, 7):
             for j in range(4, 7):
-                for m in range(0, 3):
+                for m in range(3):
                     with self.subTest(shape=(i, j), fft_length=j-m):
                         x_val = make_xval([i, j]).astype(np.float32)
                         def func1_length(x):
@@ -6120,7 +6183,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
     def test_rfft_ops_fft_length_many_bigger(self):
         for i in range(4, 7):
             for j in range(4, 7):
-                for m in range(0, 3):
+                for m in range(3):
                     with self.subTest(shape=(i, j), fft_length=j+m):
                         x_val = make_xval([i, j]).astype(np.float32) / 10
                         def func1_length(x):
@@ -6186,8 +6249,8 @@ class BackendTests(Tf2OnnxBackendTestBase):
     def test_rfft2d_ops_fft_length_many(self):
         for i in range(7, 4, -1):
             for j in range(7, 4, -1):
-                for m in range(0, 3):
-                    for n in range(0, 3):
+                for m in range(3):
+                    for n in range(3):
                         for opt in [False, True]:
                             with self.subTest(shape=(i, j), fft_length=(m, n), optimize=opt):
                                 x_val = make_xval([i, j]).astype(np.float32) / 100

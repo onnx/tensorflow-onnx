@@ -12,7 +12,7 @@ import logging
 import numpy as np
 from onnx import AttributeProto, TensorProto, helper, numpy_helper, shape_inference
 
-from tf2onnx import __version__, constants, git_version, optimizer, utils
+from tf2onnx import __version__, constants, optimizer, utils
 from tf2onnx.schemas import get_schema, infer_onnx_shape_dtype
 from tf2onnx.utils import find_opset, make_name, port_name
 
@@ -102,7 +102,7 @@ class Node(object):
             return external_tensor_storage.node_to_modified_value_attr[self]
         if external_tensor_storage is None or a.type != AttributeProto.TENSOR:
             return a
-        if np.product(a.t.dims) > external_tensor_storage.external_tensor_size_threshold:
+        if np.prod(a.t.dims) > external_tensor_storage.external_tensor_size_threshold:
             a = copy.deepcopy(a)
             tensor_name = self.name.strip() + "_" + str(external_tensor_storage.name_counter)
             for c in '~"#%&*:<>?/\\{|}':
@@ -620,7 +620,7 @@ class Graph(object):
             name = utils.make_name(op_type)
 
         if op_name_scope:
-            name = "_".join([op_name_scope, name])
+            name = f"{op_name_scope}_{name}"
 
         logger.debug("Making node: Name=%s, OP=%s", name, op_type)
 
@@ -1193,7 +1193,7 @@ class Graph(object):
         if "producer_name" not in kwargs:
             kwargs = {
                 "producer_name": "tf2onnx",
-                "producer_version": __version__ + " " + git_version[:6]
+                "producer_version": __version__
             }
         if "opset_imports" not in kwargs:
             opsets = [helper.make_opsetid(constants.ONNX_DOMAIN, self._opset)]

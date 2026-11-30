@@ -5,7 +5,8 @@
 common constants
 """
 
-from onnx import helper
+import onnx
+from onnx import defs, helper
 
 TF2ONNX_PACKAGE_NAME = __name__.split('.')[0]
 
@@ -52,8 +53,24 @@ ENV_TF2ONNX_DEBUG_MODE = "TF2ONNX_DEBUG_MODE"
 ENV_TF2ONNX_CATCH_ERRORS = "TF2ONNX_CATCH_ERRORS"
 
 # Mapping opset to IR version.
-# Note: opset 7 and opset 8 came out with IR3 but we need IR4 because of PlaceholderWithDefault
-# Refer from https://github.com/onnx/onnx/blob/main/docs/Versioning.md#released-versions
-OPSET_TO_IR_VERSION = {
-    1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 4, 8: 4, 9: 4, 10: 5, 11: 6, 12: 7, 13: 7, 14: 7, 15: 8, 16: 8, 17: 8, 18: 8
-}
+# Derived from the ONNX release table (helper.VERSION_TABLE rows are
+# (onnx_version, ir_version, opset, ai.onnx.ml, ai.onnx.training)) so that newer
+# ONNX releases are picked up automatically instead of hand-editing this map.
+# The map is naturally capped by the installed onnx package's known opsets.
+# Refer to https://github.com/onnx/onnx/blob/main/docs/Versioning.md#released-versions
+OPSET_TO_IR_VERSION = {opset: ir_version for _, ir_version, opset, *_ in helper.VERSION_TABLE}
+# Low-opset overrides for 1-8; this whole range must stay explicit because:
+#   * opsets 2, 3 and 4 have no row in VERSION_TABLE, so they are backfilled here
+#     (dropping them would make graph.py reject conversions at those opsets).
+#   * opsets 7 and 8 shipped with IR3, but tf2onnx emits PlaceholderWithDefault
+#     which requires IR4, so they are pinned to 4 rather than the table's value.
+OPSET_TO_IR_VERSION.update({1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 4, 8: 4})
+# The installed onnx package's op-def registry can support opsets ahead of the
+# highest row in VERSION_TABLE: a new opset lands in defs before the table
+# gains a row for it at release time. Backfill those with the package's
+# current IR version so tf2onnx keeps working against such (pre-release) onnx
+# builds instead of rejecting an opset the installed package actually knows.
+_max_known_opset = max(OPSET_TO_IR_VERSION)
+_current_opset = defs.onnx_opset_version()
+if _current_opset > _max_known_opset:
+    OPSET_TO_IR_VERSION.update({op: onnx.IR_VERSION for op in range(_max_known_opset + 1, _current_opset + 1)})
