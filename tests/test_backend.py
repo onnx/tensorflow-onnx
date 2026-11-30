@@ -5520,6 +5520,21 @@ class BackendTests(Tf2OnnxBackendTestBase):
         out_backprop_val = np.random.randint(low=0, high=256, size=[1, 5, 5, 5]).astype(np.float32)
         self._run_test_case(func, [_OUTPUT], {_INPUT: filters_val, _INPUT1: out_backprop_val})
 
+    @check_opset_min_version(10, "Conv2DBackpropInput")
+    def test_Conv2DBackpropInput_const_strided_dynamic_spatial(self):
+        # With a 3x3 kernel and stride 2, expanding 5x5 to 10x10 crops one
+        # element at the end of each spatial axis under TensorFlow SAME.
+        filters_val = np.arange(9, dtype=np.float32).reshape(3, 3, 1, 1)
+        out_backprop_val = np.arange(25, dtype=np.float32).reshape(1, 5, 5, 1)
+
+        def func():
+            out_backprop = tf_placeholder(tf.float32, [1, None, None, 1], name=_TFINPUT)
+            return conv2d_backprop_input(input_sizes=tf.constant([1, 10, 10, 1], dtype=tf.int32),
+                                         filter=tf.constant(filters_val), out_backprop=out_backprop,
+                                         strides=[1, 2, 2, 1], padding='SAME', name=_TFOUTPUT)
+
+        self._run_test_case(func, [_OUTPUT], {_INPUT: out_backprop_val}, as_session=True, premade_placeholders=True)
+
     @check_tf_min_version("1.15", "tf.repeat needs tf 1.15")
     @check_opset_min_version(10, "Conv2DBackpropInput")
     def test_Conv2DBackpropInput_shape_implied(self):
