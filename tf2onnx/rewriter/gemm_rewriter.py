@@ -5,6 +5,7 @@
 tf2onnx.rewrite - rewrite tensorflow subgraph to onnx gemm op
 """
 
+import numpy as np
 from onnx import onnx_pb
 
 from tf2onnx.graph_matcher import GraphMatcher, OpTypePattern
@@ -122,6 +123,8 @@ def get_gemm_attr(match):
                 if len(match_args) != 1:
                     return attr, False
                 match_args = match_args[0]
+            if not _is_exact_in_float32(match_args):
+                return attr, False
             attr[arg] = match_args
     for arg in ["matmul"]:
         arg_op = match.get_op(arg)
@@ -136,3 +139,11 @@ def get_gemm_attr(match):
                 match_args_b = match_args['transpose_b'].i
                 attr['transB'] = match_args_b
     return attr, True
+
+
+def _is_exact_in_float32(value):
+    # Gemm's alpha and beta are float attributes, so a float64 coefficient
+    # that float32 can't hold exactly (0.1, 1e40, 1e-50) would be rounded,
+    # overflow or underflow. Keep it in a double Mul instead.
+    with np.errstate(over="ignore"):
+        return bool(np.isnan(value) or np.float32(value) == value)
