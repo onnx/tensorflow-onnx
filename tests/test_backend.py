@@ -4858,10 +4858,10 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
         matcher = GraphMatcher(pattern, allow_reorder=False)
         match_results = list(matcher.match_ops(onnx_graph.get_nodes()))
-        self.assertTrue(len(match_results) == 0)
+        self.assertEqual(len(match_results), 0)
         matcher = GraphMatcher(pattern, allow_reorder=True)
         match_results = list(matcher.match_ops(onnx_graph.get_nodes()))
-        self.assertTrue(len(match_results) == 1)
+        self.assertEqual(len(match_results), 1)
 
     def test_add2(self):
         x_val = np.array([1.0, 2.0, -3.0, -4.0], dtype=np.float32).reshape((2, 2))

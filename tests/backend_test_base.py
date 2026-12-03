@@ -334,7 +334,7 @@ class Tf2OnnxBackendTestBase(unittest.TestCase):
                 continue
             if allow_missing and tf2onnx_shape is None:
                 continue
-            self.assertTrue(tf2onnx_shape is not None)
+            self.assertIsNotNone(tf2onnx_shape)
             if -1 in onnx_shape or (allow_missing and -1 in tf2onnx_shape):
                 self.assertEqual(len(onnx_shape), len(tf2onnx_shape))
                 for d1, d2 in zip(onnx_shape, tf2onnx_shape):

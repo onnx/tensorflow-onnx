@@ -227,7 +227,7 @@ class ApiTests(Tf2OnnxBackendTestBase):
                                                         tensors_to_rename=tensors_to_rename)
         output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {"X": x}, output_names)
-        self.assertTrue(output_names[0] == "pred")
+        self.assertEqual(output_names[0], "pred")
         self.assertAllClose([2.1193342], oy[0], rtol=0.1, atol=0.1)
 
     @check_tf_min_version("2.0")
@@ -241,7 +241,7 @@ class ApiTests(Tf2OnnxBackendTestBase):
         actual_output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {"input": x_val}, actual_output_names)
 
-        self.assertTrue(actual_output_names[0] == "output")
+        self.assertEqual(actual_output_names[0], "output")
         exp_result = tf.add(x_val, x_val)
         self.assertAllClose(exp_result, oy[0], rtol=0.1, atol=0.1)
 
@@ -256,7 +256,7 @@ class ApiTests(Tf2OnnxBackendTestBase):
         actual_output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {actual_input_names[0]: x_val}, output_names=None)
 
-        self.assertTrue(actual_output_names[0] == "output")
+        self.assertEqual(actual_output_names[0], "output")
         exp_result = tf.add(x_val, x_val)
         self.assertAllClose(exp_result, oy[0], rtol=0.1, atol=0.1)
 

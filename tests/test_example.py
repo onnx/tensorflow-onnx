@@ -27,7 +27,7 @@ class TestExample(unittest.TestCase):
         if 'tensorflow_hub not installed' in out:
             return
         err = proc.stderr.decode('ascii')
-        self.assertTrue(err is not None)
+        self.assertIsNotNone(err)
         if expected is not None:
             for exp in expected:
                 self.assertIn(exp, out)
