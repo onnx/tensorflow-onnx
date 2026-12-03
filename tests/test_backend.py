@@ -1195,6 +1195,16 @@ class BackendTests(Tf2OnnxBackendTestBase):
                 return tf.identity(x_, name=_TFOUTPUT)
             self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-6, atol=0)
 
+    @check_opset_min_version(11, "Equal")
+    def test_log1p_signed_zero(self):
+        x_val = np.array([-0.0, 0.0], dtype=np.float32)
+
+        def func(x):
+            return tf.identity(tf.math.reciprocal(tf.math.log1p(x)), name=_TFOUTPUT)
+
+        # Reciprocals distinguish -0.0 from +0.0 because they give opposite infinities.
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+
     @check_onnxruntime_incompatibility("Log")
     def test_log_double(self):
         x_val = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64).reshape((2, 2))
@@ -2198,7 +2208,8 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
     def test_euclidean_norm(self):
         x_val = np.random.uniform(-2, 2, size=(2, 3, 4)).astype(np.float32)
-        for axis, keepdims in [(None, False), (1, False), (-1, True), ([0, 2], False), ([0, -1], True)]:
+        for axis, keepdims in [(None, False), (1, False), (-1, True), ([0, 2], False), ([0, -1], True),
+                               ([], False), ([], True)]:
             def func(x):
                 x_ = tf.math.reduce_euclidean_norm(x, axis=axis, keepdims=keepdims)
                 return tf.identity(x_, name=_TFOUTPUT)
