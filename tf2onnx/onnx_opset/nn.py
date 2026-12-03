@@ -1355,7 +1355,10 @@ class CropAndResize:
 
 def _area_resize_weights(in_size, out_size, align_corners):
     """Row i holds the share of every input pixel in output pixel i, as TensorFlow's ResizeArea computes it."""
-    scale = (in_size - 1) / (out_size - 1) if align_corners and out_size > 1 else in_size / out_size
+    if align_corners and in_size > 1 and out_size > 1:
+        scale = (in_size - 1) / (out_size - 1)
+    else:
+        scale = in_size / out_size
     weights = np.zeros((out_size, in_size), dtype=np.float64)
     for o in range(out_size):
         start, end = o * scale, (o + 1) * scale

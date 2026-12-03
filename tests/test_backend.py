@@ -3336,6 +3336,18 @@ class BackendTests(Tf2OnnxBackendTestBase):
         _ = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5)
 
     @skip_caffe2_backend()
+    def test_resize_area_align_corners_singleton_input(self):
+        for height, width in [(1, 9), (7, 1)]:
+            with self.subTest(height=height, width=width):
+                x_val = np.arange(height * width, dtype=np.float32).reshape(1, height, width, 1)
+
+                def func(x):
+                    x_ = resize_area(x, tf.constant([3, 5]), align_corners=True)
+                    return tf.identity(x_, name=_TFOUTPUT)
+
+                self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5)
+
+    @skip_caffe2_backend()
     def test_resize_area_downscale(self):
         # non-integer ratios, where averaging differs from picking the nearest pixel
         x_shape = [2, 15, 20, 3]
