@@ -8,8 +8,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
   push:
     branches:
       - main
@@ -158,6 +156,25 @@ jobs:
           # publish job downloads only one of them.
           name: Test Results (${{ matrix.os }}-tf${{ matrix.tf_version }}-py${{ matrix.python_version }}-opset${{ matrix.opset_version }}-onnx${{ matrix.onnx_version }})
           path: junit/test-results.xml
+
+  # Branch protection needs one fixed-name result for the whole matrix.
+  # Experimental entries use continue-on-error, so they do not make this
+  # aggregated result fail.
+  unit-test-gate:
+    name: Unit Test
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the unit-test matrix to pass
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "${RESULT}" != "success" ]; then
+            echo "::error::Required unit-test matrix result: ${RESULT}"
+            exit 1
+          fi
 
   publish-test-results:
     name: "Publish Tests Results to Github"
