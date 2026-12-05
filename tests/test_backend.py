@@ -4811,6 +4811,51 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
                             graph_validator=lambda g: check_op_count(g, "Gemm", 1))
 
+    def test_gemm_pattern0_double(self):
+        # float64 (double) MatMul+Add must fuse into Gemm too: ONNX Gemm allows
+        # double and onnxruntime implements the kernel. disabled=False so the
+        # validator actually asserts the fusion happened.
+        max_number = 10
+        m = np.random.randint(max_number)
+        n = np.random.randint(max_number)
+        k = np.random.randint(max_number)
+        x_val1 = np.random.rand(m, n).astype("float64")
+        x_val2 = np.random.rand(n, k).astype("float64")
+        x_val3 = np.random.rand(m, k).astype("float64")
+        def func(a, b, c):
+            alpha = tf.constant(1.0, dtype=tf.float64)
+            beta = tf.constant(2.0, dtype=tf.float64)
+            mul1 = tf.multiply(alpha, tf.matmul(a, b))
+            mul2 = tf.multiply(beta, c)
+            x_ = mul1 + mul2
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 1, disabled=False))
+
+    def _test_gemm_pattern0_double_not_fused(self, alpha_val, beta_val):
+        # Gemm's alpha and beta are float32 attributes, so a float64 coefficient
+        # float32 can't hold exactly must stay in a double Mul, not be rounded.
+        x_val1 = np.random.rand(3, 4).astype("float64")
+        x_val2 = np.random.rand(4, 5).astype("float64")
+        x_val3 = np.random.rand(3, 5).astype("float64")
+        def func(a, b, c):
+            alpha = tf.constant(alpha_val, dtype=tf.float64)
+            beta = tf.constant(beta_val, dtype=tf.float64)
+            mul1 = tf.multiply(alpha, tf.matmul(a, b))
+            mul2 = tf.multiply(beta, c)
+            x_ = mul1 + mul2
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3}, rtol=1e-12, atol=0,
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
+
+    def test_gemm_pattern0_double_inexact_coefficients(self):
+        # alpha=0.1 and beta=1/3 would round with a relative error of ~1e-8.
+        self._test_gemm_pattern0_double_not_fused(0.1, 1 / 3)
+
+    def test_gemm_pattern0_double_coefficient_out_of_float32_range(self):
+        # alpha=1e40 would overflow to inf.
+        self._test_gemm_pattern0_double_not_fused(1e40, 2.0)
+
     # test for gemm pattern1: alpha*A*B + C
     def test_gemm_pattern1(self):
         max_number = 10

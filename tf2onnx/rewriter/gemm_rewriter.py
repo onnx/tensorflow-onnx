@@ -4,11 +4,13 @@
 """
 tf2onnx.rewrite - rewrite tensorflow subgraph to onnx gemm op
 """
-import logging
 
+import numpy as np
 from onnx import onnx_pb
 
 from tf2onnx.graph_matcher import GraphMatcher, OpTypePattern
+
+_GEMM_SUPPORTED_DTYPES = {onnx_pb.TensorProto.FLOAT, onnx_pb.TensorProto.DOUBLE}
 
 # pylint: disable=missing-docstring
 
@@ -72,8 +74,10 @@ def rewrite_gemm(g, ops):
             for match in match_results:
                 matmul_node = match.get_op("matmul")
 
-                if g.get_dtype(matmul_node.input[0]) != onnx_pb.TensorProto.FLOAT:
-                    logging.warning(u"For now, onnxruntime only support float32 type for Gemm rewriter")
+                # ONNX Gemm's type constraint T allows float16/float/double and
+                # onnxruntime implements the float and double kernels, so fuse
+                # both float32 and float64 (double) MatMul+Add patterns.
+                if g.get_dtype(matmul_node.input[0]) not in _GEMM_SUPPORTED_DTYPES:
                     continue
 
                 attr, is_valid = get_gemm_attr(match)
@@ -119,6 +123,8 @@ def get_gemm_attr(match):
                 if len(match_args) != 1:
                     return attr, False
                 match_args = match_args[0]
+            if not _is_exact_in_float32(match_args):
+                return attr, False
             attr[arg] = match_args
     for arg in ["matmul"]:
         arg_op = match.get_op(arg)
@@ -133,3 +139,11 @@ def get_gemm_attr(match):
                 match_args_b = match_args['transpose_b'].i
                 attr['transB'] = match_args_b
     return attr, True
+
+
+def _is_exact_in_float32(value):
+    # Gemm's alpha and beta are float attributes, so a float64 coefficient
+    # that float32 can't hold exactly (0.1, 1e40, 1e-50) would be rounded,
+    # overflow or underflow. Keep it in a double Mul instead.
+    with np.errstate(over="ignore"):
+        return bool(np.isnan(value) or np.float32(value) == value)
