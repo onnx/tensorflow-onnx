@@ -32,7 +32,7 @@ pip install "$NUMPY_SPEC" "ml_dtypes<0.6.0" onnx==$ONNX_VERSION onnxruntime==$OR
 # downgrades ml_dtypes (e.g. to 0.2.0), and the final `pip install -e .` then
 # re-resolves onnx's ml_dtypes dependency to the latest release, which drags
 # numpy to 2.x unless NUMPY_SPEC is passed again.
-pip install "$NUMPY_SPEC" pytest pytest-cov pytest-runner coverage graphviz requests pyyaml pillow pandas parameterized sympy coloredlogs flatbuffers timeout-decorator
+pip install "$NUMPY_SPEC" pytest pytest-cov pytest-runner coverage graphviz requests pyyaml pillow parameterized sympy coloredlogs flatbuffers timeout-decorator
 pip install "$NUMPY_SPEC" tensorflow==$TF_VERSION
 
 pip install "$NUMPY_SPEC" -e .
