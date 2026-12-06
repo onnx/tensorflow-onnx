@@ -70,23 +70,18 @@ def get_beach(shape):
     return get_img(shape, "beach.jpg", np.float32, should_scale=True)
 
 
-def get_beach_uint8(shape):
-    """Get beach image as uint8."""
-    return get_img(shape, "truck.jpg", np.uint8, should_scale=False)
-
-
 def get_car(shape):
     """Get car image as input."""
     return get_img(shape, "car.JPEG", np.float32, should_scale=True)
 
 
-def get_ade20k(shape):
+def get_truck(shape):
     """Get truck image as input."""
     return get_img(shape, "truck.jpg", np.float32, should_scale=True)
 
 
-def get_ade20k_uint8(shape):
-    """Get truck image as input."""
+def get_truck_uint8(shape):
+    """Get truck image as uint8."""
     return get_img(shape, "truck.jpg", np.uint8, should_scale=False)
 
 
@@ -156,10 +151,9 @@ def get_sentences(shape):
 
 _INPUT_FUNC_MAPPING = {
     "get_beach": get_beach,
-    "get_beach_uint8": get_beach_uint8,
     "get_car": get_car,
-    "get_ade20k": get_ade20k,
-    "get_ade20k_uint8": get_ade20k_uint8,
+    "get_truck": get_truck,
+    "get_truck_uint8": get_truck_uint8,
     "get_random": get_random,
     "get_random256": get_random256,
     "get_ramp": get_ramp,

@@ -1916,7 +1916,7 @@ mobilenet_v1_0.75_224_quantized:
   converted_model: "D:/co_tfhubmodels_c/mobilenet_v1_0.75_224_quantized/model.onnx"
   model_type: tflite
   large_model: false
-  input_get: get_ade20k_uint8
+  input_get: get_truck_uint8
   inputs:
     "input": [1, 224, 224, 3]
   outputs:
@@ -1931,7 +1931,7 @@ mobilenet_v1_1.0_160_quantized:
   converted_model: "D:/co_tfhubmodels_c/mobilenet_v1_1.0_160_quantized/model.onnx"
   model_type: tflite
   large_model: false
-  input_get: get_ade20k_uint8
+  input_get: get_truck_uint8
   inputs:
     "input": [1, 160, 160, 3]
   outputs:
