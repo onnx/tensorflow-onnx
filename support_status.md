@@ -260,7 +260,7 @@ See the [README](README.md#supported-versions) for the versions exercised by CI.
 | TFL_CONCATENATION | 1–21 |
 | TFL_DEQUANTIZE | 1–21 |
 | TFL_PRELU | 7–21 |
-| TFL_QUANTIZE | 1–21 |
+| TFL_QUANTIZE | 10–21 |
 | TFL_TFLite_Detection_PostProcess | 11–21 |
 | TFL_WHILE | 7–21 |
 | Tan | 7–21 |

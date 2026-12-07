@@ -111,14 +111,17 @@ def _qualified_name(expression: ast.expr, info: ClassInfo) -> str | None:
     return None
 
 
-def _raises_not_implemented(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    for node in ast.walk(function):
-        if not isinstance(node, ast.Raise) or node.exc is None:
-            continue
-        exception = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
-        if isinstance(exception, ast.Name) and exception.id == "NotImplementedError":
-            return True
-    return False
+def _always_raises(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Return whether the handler body, apart from a docstring, is a single raise.
+
+    Such a handler is registered only to reject its opsets (for example
+    ``TFL_QUANTIZE.version_1``). A conditional raise inside an implementation
+    validates particular inputs and does not make the opset unsupported.
+    """
+    body = function.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    return len(body) == 1 and isinstance(body[0], ast.Raise)
 
 
 def _class_versions(
@@ -146,7 +149,7 @@ def _class_versions(
             continue
         match = VERSION_METHOD.fullmatch(child.name)
         if match:
-            versions[int(match.group(1))] = _raises_not_implemented(child)
+            versions[int(match.group(1))] = _always_raises(child)
 
     resolving.remove(class_name)
     cache[class_name] = versions
@@ -213,6 +216,37 @@ def collect_handler_versions(repo_root: Path) -> dict[str, dict[str, dict[int, b
     return handlers
 
 
+def _supported_opsets(versions: dict[int, bool], maximum: int) -> list[int]:
+    """Return the opsets up to ``maximum`` whose selected handler is implemented.
+
+    The converter selects the newest ``version_N`` with ``N <= opset``, so a
+    handler that always raises blocks every opset until the next registered
+    version.
+    """
+    supported = []
+    registered = sorted(versions)
+    for opset in range(1, maximum + 1):
+        selected = [version for version in registered if version <= opset]
+        if selected and not versions[selected[-1]]:
+            supported.append(opset)
+    return supported
+
+
+def _runs(values: list[int]) -> list[tuple[int, int]]:
+    """Group sorted integers into inclusive runs of consecutive values."""
+    runs: list[tuple[int, int]] = []
+    for value in values:
+        if runs and runs[-1][1] == value - 1:
+            runs[-1] = (runs[-1][0], value)
+        else:
+            runs.append((value, value))
+    return runs
+
+
+def _format_range(first: int, last: int) -> str:
+    return str(first) if first == last else f"{first}–{last}"
+
+
 def render_support_status(handlers: dict[str, dict[str, dict[int, bool]]]) -> str:
     """Render the operator handler inventory as Markdown."""
 
@@ -246,16 +280,16 @@ def render_support_status(handlers: dict[str, dict[str, dict[int, bool]]]) -> st
 
         maximum = MAX_DOCUMENTED_OPSET[domain]
         for operator_name in sorted(operators):
-            versions = operators[operator_name]
-            minimum = min(versions)
-            if minimum > maximum:
+            supported = _supported_opsets(operators[operator_name], maximum)
+            if not supported:
                 raise ValueError(
-                    f"{operator_name} has a version {minimum} handler above the documented {domain!r} ceiling {maximum}"
+                    f"{operator_name} has no implemented handler at or below the documented {domain!r} ceiling {maximum}"
                 )
-            version_text = str(minimum) if minimum == maximum else f"{minimum}–{maximum}"
-            unsupported = sorted(version for version, blocked in versions.items() if blocked and version <= maximum)
-            if unsupported:
-                version_text += " (except {})".format(", ".join(str(version) for version in unsupported))
+            first, last = supported[0], supported[-1]
+            version_text = _format_range(first, last)
+            gaps = sorted(set(range(first, last + 1)) - set(supported))
+            if gaps:
+                version_text += " (except {})".format(", ".join(_format_range(a, b) for a, b in _runs(gaps)))
             lines.append(f"| {operator_name} | {version_text} |")
         lines.append("")
 

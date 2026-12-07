@@ -112,6 +112,40 @@ class GenDocTest(unittest.TestCase):
         self.assertIn("| ReverseSequence | 8–21 (except 9) |", markdown)
         self.assertIn("| Range | 1 |", markdown)
 
+    def test_lower_handler_that_always_raises_moves_the_lower_bound(self):
+        self.write_source(
+            "tf2onnx/tflite_handlers/quantize.py",
+            """
+            @tfl_op(["TFL_QUANTIZE"], onnx_op="QuantizeLinear")
+            class TflQuantizeOp:
+                @classmethod
+                def version_1(cls, ctx, node, dequantize=False, **kwargs):
+                    # Registered only to give a helpful error below opset 10.
+                    raise ValueError("Opset 10 is required for quantization.")
+
+                @classmethod
+                def version_10(cls, ctx, node, **kwargs):
+                    if len(node.input) > 3:
+                        raise ValueError("conditional input check")
+                    node.type = "QuantizeLinear"
+            """,
+        )
+
+        handlers = collect_handler_versions(self.repo_root)
+
+        self.assertEqual(handlers[""]["TFL_QUANTIZE"], {1: True, 10: False})
+        markdown = render_support_status(handlers)
+        self.assertIn("| TFL_QUANTIZE | 10–21 |", markdown)
+
+    def test_renders_multi_opset_gaps_as_ranges(self):
+        markdown = render_support_status({"": {"Op": {1: False, 5: True, 8: False, 12: True, 13: False}}})
+
+        self.assertIn("| Op | 1–21 (except 5–7, 12) |", markdown)
+
+    def test_rejects_operator_without_implemented_opset(self):
+        with self.assertRaises(ValueError):
+            render_support_status({"": {"Op": {1: True}}})
+
 
 class RepositoryInventoryTest(unittest.TestCase):
     def test_repository_inventory_has_expected_domains_and_representative_handlers(self):
@@ -123,6 +157,14 @@ class RepositoryInventoryTest(unittest.TestCase):
         self.assertIn("TFL_QUANTIZE", handlers[""])
         self.assertIn("Range", handlers["com.microsoft"])
         self.assertIn("StringSplit", handlers["ai.onnx.contrib"])
+
+    def test_repository_tfl_quantize_starts_at_opset_10(self):
+        # TflQuantizeOp.version_1 raises for every input; version_10 is the
+        # first conversion implementation.
+        repo_root = Path(__file__).resolve().parents[1]
+        markdown = render_support_status(collect_handler_versions(repo_root))
+
+        self.assertIn("| TFL_QUANTIZE | 10–21 |", markdown)
 
 
 if __name__ == "__main__":
