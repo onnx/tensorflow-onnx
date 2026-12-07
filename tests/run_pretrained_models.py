@@ -166,6 +166,10 @@ _INPUT_FUNC_MAPPING = {
     "get_small_rand_int32": get_small_rand_int32,
     "get_zeros_then_ones": get_zeros_then_ones,
     "get_sentences": get_sentences,
+    # Former names, kept so that existing --config YAMLs still load.
+    "get_ade20k": get_truck,
+    "get_ade20k_uint8": get_truck_uint8,
+    "get_beach_uint8": get_truck_uint8,
 }
 
 
