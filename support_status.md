@@ -81,6 +81,7 @@ See the [README](README.md#supported-versions) for the versions exercised by CI.
 | EnsureShape | 1–21 |
 | Equal | 1–21 |
 | Erf | 1–21 |
+| EuclideanNorm | 1–21 |
 | Exp | 1–21 |
 | ExpandDims | 1–21 |
 | ExtractImagePatches | 9–21 |
@@ -121,6 +122,7 @@ See the [README](README.md#supported-versions) for the versions exercised by CI.
 | Less | 1–21 |
 | LessEqual | 7–21 |
 | Log | 1–21 |
+| Log1p | 11–21 |
 | LogSoftmax | 1–21 |
 | LogicalAnd | 1–21 |
 | LogicalNot | 1–21 |
@@ -193,7 +195,7 @@ See the [README](README.md#supported-versions) for the versions exercised by CI.
 | Relu | 1–21 |
 | Relu6 | 1–21 |
 | Reshape | 1–21 |
-| ResizeArea | 7–21 |
+| ResizeArea | 1–21 |
 | ResizeBicubic | 7–21 |
 | ResizeBilinear | 7–21 |
 | ResizeNearestNeighbor | 7–21 |

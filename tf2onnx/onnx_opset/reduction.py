@@ -81,6 +81,31 @@ class ReduceOpBase:
             new_shape = ctx.make_const(utils.make_name("reshape_const"), np.array([-1], np.int64))
             ctx.insert_new_node_on_input(node, "Reshape", [node.input[1], new_shape.output[0]])
 
+
+@tf_op("EuclideanNorm", onnx_op="ReduceL2")
+class EuclideanNorm:
+    @staticmethod
+    def _convert_empty_axes(ctx, node):
+        axes = node.inputs[1]
+        if not axes.is_const() or axes.get_tensor_value(as_list=False).size != 0:
+            return False
+        # TensorFlow reduces no dimensions and computes the norm of each element.
+        node.type = "Abs"
+        ctx.remove_input(node, node.input[1], 1)
+        node.attr.pop("keep_dims", None)
+        return True
+
+    @classmethod
+    def version_1(cls, ctx, node, **kwargs):
+        if not cls._convert_empty_axes(ctx, node):
+            ReduceOpBase.version_1(ctx, node, **kwargs)
+
+    @classmethod
+    def version_18(cls, ctx, node, **kwargs):
+        if not cls._convert_empty_axes(ctx, node):
+            ReduceOpBase.version_18(ctx, node, **kwargs)
+
+
 @tf_op(["ArgMax", "ArgMin"])
 class ArgMax:
     @classmethod
