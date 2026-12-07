@@ -4792,6 +4792,19 @@ class BackendTests(Tf2OnnxBackendTestBase):
         # alpha=1e40 would overflow to inf.
         self._test_gemm_pattern0_double_not_fused(1e40, 2.0)
 
+    def test_gemm_pattern1_per_column_alpha(self):
+        # alpha of shape [1, N] scales each column, which Gemm's scalar alpha
+        # can't express, so the graph must stay MatMul + Mul + Add.
+        x_val1 = np.random.rand(3, 4).astype("float32")
+        x_val2 = np.random.rand(4, 2).astype("float32")
+        x_val3 = np.random.rand(3, 2).astype("float32")
+        def func(a, b, c):
+            alpha = tf.constant([[0.5, 0.25]], dtype=tf.float32)
+            x_ = tf.matmul(a, b) * alpha + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
+
     # test for gemm pattern1: alpha*A*B + C
     def test_gemm_pattern1(self):
         max_number = 10

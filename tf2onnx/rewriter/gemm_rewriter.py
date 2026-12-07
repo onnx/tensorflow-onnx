@@ -118,11 +118,12 @@ def get_gemm_attr(match):
     for arg in ["alpha", "beta"]:
         arg_op = match.get_op(arg)
         if arg_op is not None:
-            match_args = arg_op.get_tensor_value()
-            if isinstance(match_args, list):
-                if len(match_args) != 1:
-                    return attr, False
-                match_args = match_args[0]
+            match_args = np.asarray(arg_op.get_tensor_value(as_list=False))
+            # Gemm's alpha and beta are scalars, so a per-column scale such
+            # as [[0.5, 0.25]] stays a Mul.
+            if match_args.size != 1:
+                return attr, False
+            match_args = match_args.item()
             if not _is_exact_in_float32(match_args):
                 return attr, False
             attr[arg] = match_args
