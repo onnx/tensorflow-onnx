@@ -490,7 +490,7 @@ deeplabv3_mnv2_ade20k_float_tflite:
   url: https://github.com/mlcommons/mobile_models/raw/9c7b31ce63ff0331bd659ac2609c4e68b6b4ec0f/v0_7/tflite/deeplabv3_mnv2_ade20k_float.tflite
   model: "deeplabv3_mnv2_ade20k_float.tflite"
   model_type: tflite
-  input_get: get_ade20k
+  input_get: get_truck
   ptol: 0.001
   inputs:
     "MobilenetV2/MobilenetV2/input": [1, 512, 512, 3]
@@ -503,7 +503,7 @@ deeplabv3_mnv2_ade20k_uint8_tflite_dequantize:
   url: https://github.com/mlcommons/mobile_models/raw/9c7b31ce63ff0331bd659ac2609c4e68b6b4ec0f/v0_7/tflite/deeplabv3_mnv2_ade20k_uint8.tflite
   model: "deeplabv3_mnv2_ade20k_uint8.tflite"
   model_type: tflite
-  input_get: get_ade20k_uint8
+  input_get: get_truck_uint8
   ptol: 0.1  # unreliable because of quantization
   dequantize: true
   inputs:
@@ -517,7 +517,7 @@ deeplabv3_mnv2_ade20k_uint8_tflite:
   url: https://github.com/mlcommons/mobile_models/raw/9c7b31ce63ff0331bd659ac2609c4e68b6b4ec0f/v0_7/tflite/deeplabv3_mnv2_ade20k_uint8.tflite
   model: "deeplabv3_mnv2_ade20k_uint8.tflite"
   model_type: tflite
-  input_get: get_ade20k_uint8
+  input_get: get_truck_uint8
   opset_constraints:
     "onnx":
       "min": 10
@@ -534,7 +534,7 @@ deeplabv3_mnv2_ade20k_int8_tflite_dequantize:
   url: https://github.com/mlcommons/mobile_models/raw/9c7b31ce63ff0331bd659ac2609c4e68b6b4ec0f/v0_7/tflite/deeplabv3_mnv2_ade20k_int8.tflite
   model: "deeplabv3_mnv2_ade20k_int8.tflite"
   model_type: tflite
-  input_get: get_ade20k_uint8   # the input is uint8 despite the model name
+  input_get: get_truck_uint8   # the input is uint8 despite the model name
   ptol: 0.1
   dequantize: true
   inputs:
@@ -548,7 +548,7 @@ deeplabv3_mnv2_ade20k_int8_tflite:
   url: https://github.com/mlcommons/mobile_models/raw/9c7b31ce63ff0331bd659ac2609c4e68b6b4ec0f/v0_7/tflite/deeplabv3_mnv2_ade20k_int8.tflite
   model: "deeplabv3_mnv2_ade20k_int8.tflite"
   model_type: tflite
-  input_get: get_ade20k_uint8   # the input is uint8 despite the model name
+  input_get: get_truck_uint8   # the input is uint8 despite the model name
   opset_constraints:
     "onnx":
       "min": 13
@@ -710,7 +710,7 @@ ssd_mobilenet_v1_tfjs:
     "onnx":
       "min": 9
   model_type: tfjs
-  input_get: get_beach_uint8
+  input_get: get_truck_uint8
   inputs:
     "image_tensor:0": [1, 200, 200, 3]
   outputs:
