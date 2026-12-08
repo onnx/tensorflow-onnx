@@ -8,8 +8,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
   push:
     branches:
       - main
@@ -50,6 +48,23 @@ jobs:
         with:
           name: Test Results (${{ matrix.os }}-tf${{ matrix.tf_version }})
           path: junit/test-results.xml
+
+  # Branch protection needs one fixed-name result for the whole matrix.
+  keras-unit-test-gate:
+    name: Keras Unit Test
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the Keras unit-test matrix to pass
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "${RESULT}" != "success" ]; then
+            echo "::error::Required Keras unit-test matrix result: ${RESULT}"
+            exit 1
+          fi
 
   publish-test-results:
     name: "Publish Tests Results to Github"
