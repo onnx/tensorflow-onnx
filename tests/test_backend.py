@@ -4869,6 +4869,79 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
                             graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
 
+    def _test_gemm_broadcast_not_fused(self, func, c_shape):
+        # The result has the rank-3 shape (1, 3, 2), which a Gemm output of
+        # shape (3, 2) can't have, so the graph must keep MatMul and Add.
+        x_val1 = np.random.rand(3, 4).astype("float64")
+        x_val2 = np.random.rand(4, 2).astype("float64")
+        x_val3 = np.random.rand(*c_shape).astype("float64")
+        def graph_validator(g):
+            return check_op_count(g, "Gemm", 0, disabled=False) and g.get_shape(g.outputs[0]) == [1, 3, 2]
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
+                            graph_validator=graph_validator)
+
+    def test_gemm_pattern1_double_broadcast_alpha(self):
+        def func(a, b, c):
+            alpha = tf.constant([[[0.5]]], dtype=tf.float64)
+            x_ = tf.matmul(a, b) * alpha + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._test_gemm_broadcast_not_fused(func, [3, 2])
+
+    def test_gemm_pattern2_double_broadcast_beta(self):
+        def func(a, b, c):
+            beta = tf.constant([[[0.5]]], dtype=tf.float64)
+            x_ = tf.matmul(a, b) + beta * c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._test_gemm_broadcast_not_fused(func, [3, 2])
+
+    def test_gemm_pattern3_double_broadcast_bias(self):
+        def func(a, b, c):
+            x_ = tf.matmul(a, b) + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._test_gemm_broadcast_not_fused(func, [1, 3, 2])
+
+    def test_gemm_pattern3_double_empty_inner_dim(self):
+        # onnxruntime's Gemm kernel requires K > 0, so keep MatMul + Add.
+        x_val1 = np.random.rand(2, 0).astype("float64")
+        x_val2 = np.random.rand(0, 4).astype("float64")
+        x_val3 = np.array([1, 2, 3, 4], dtype=np.float64)
+        def func(a, b, c):
+            x_ = tf.matmul(a, b) + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
+
+    @check_tf_min_version("1.15")
+    def test_gemm_pattern3_double_unknown_inner_dim(self):
+        # K is unknown, so it can be 0 at runtime: keep MatMul + Add.
+        x_val1 = np.random.rand(2, 0).astype("float64")
+        x_val2 = np.random.rand(0, 4).astype("float64")
+        x_val3 = np.array([1, 2, 3, 4], dtype=np.float64)
+        def func():
+            a = tf_placeholder(tf.float64, [2, None], name=_TFINPUT)
+            b = tf_placeholder(tf.float64, [None, 4], name=_TFINPUT1)
+            c = tf_placeholder(tf.float64, [4], name=_TFINPUT2)
+            x_ = tf.matmul(a, b) + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3},
+                            as_session=True, premade_placeholders=True,
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
+
+    def test_gemm_pattern1_double_alpha_near_one(self):
+        # alpha = 1 + 2**-30 rounds to 1.0 in float32, which would change
+        # 2**30 * alpha - 2**30 from 1 to 0. The values aren't compared:
+        # onnxruntime's own graph optimizations remove this Mul as if alpha
+        # were 1, even when tf2onnx keeps it.
+        x_val1 = np.array([[2.0 ** 30]])
+        x_val2 = np.array([[1.0]])
+        x_val3 = np.array([[-2.0 ** 30]])
+        def func(a, b, c):
+            alpha = tf.constant(1 + 2 ** -30, dtype=tf.float64)
+            x_ = tf.matmul(a, b) * alpha + c
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val1, _INPUT1: x_val2, _INPUT2: x_val3}, check_value=False,
+                            graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
+
     # test for gemm pattern1: alpha*A*B + C
     def test_gemm_pattern1(self):
         max_number = 10
