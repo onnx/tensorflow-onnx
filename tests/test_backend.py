@@ -1183,6 +1183,28 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(x_, name=_TFOUTPUT)
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
 
+    @check_opset_min_version(11, "Equal")
+    def test_log1p(self):
+        # tiny values are where log(1 + x) would round to 0
+        values = [0.0, 1e-30, -1e-30, 1e-10, -1e-10, 1e-8, 1e-4, 0.5, -0.5, -1.0, 1.0, 10.0, 1e6, 3e7, 1e30,
+                  np.inf, -1.5, np.nan]
+        for dtype in [np.float32, np.float64]:
+            x_val = np.array(values, dtype=dtype)
+            def func(x):
+                x_ = tf.math.log1p(x)
+                return tf.identity(x_, name=_TFOUTPUT)
+            self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-6, atol=0)
+
+    @check_opset_min_version(11, "Equal")
+    def test_log1p_signed_zero(self):
+        x_val = np.array([-0.0, 0.0], dtype=np.float32)
+
+        def func(x):
+            return tf.identity(tf.math.reciprocal(tf.math.log1p(x)), name=_TFOUTPUT)
+
+        # Reciprocals distinguish -0.0 from +0.0 because they give opposite infinities.
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+
     @check_onnxruntime_incompatibility("Log")
     def test_log_double(self):
         x_val = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float64).reshape((2, 2))
@@ -2184,6 +2206,15 @@ class BackendTests(Tf2OnnxBackendTestBase):
                 return tf.add(x_, 0, name=_TFOUTPUT)
             self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
 
+    def test_euclidean_norm(self):
+        x_val = np.random.uniform(-2, 2, size=(2, 3, 4)).astype(np.float32)
+        for axis, keepdims in [(None, False), (1, False), (-1, True), ([0, 2], False), ([0, -1], True),
+                               ([], False), ([], True)]:
+            def func(x):
+                x_ = tf.math.reduce_euclidean_norm(x, axis=axis, keepdims=keepdims)
+                return tf.identity(x_, name=_TFOUTPUT)
+            self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-6)
+
     @skip_caffe2_backend()
     def test_reduceprod(self):
         x_val = np.array([1.0, 2.0, -3.0, -4.0], dtype=np.float32).reshape((2, 2))
@@ -2574,6 +2605,16 @@ class BackendTests(Tf2OnnxBackendTestBase):
                     return tf.identity(x_, name=_TFOUTPUT)
                 graph = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
                 self.assertTrue(len(group_nodes_by_type(graph)["OneHot"]) == 1, "onnx onehot should be used")
+
+    @check_opset_min_version(9, "onehot")
+    def test_onehot_negative_indices(self):
+        # tf.one_hot encodes negative indices as all off_value
+        for np_dtype in [np.int32, np.int64]:
+            for x_val in [np.array([0, -1, 2, -3], dtype=np_dtype), np.array([[0, -1], [2, 1]], dtype=np_dtype)]:
+                def func(x):
+                    x_ = tf.one_hot(x, 3, on_value=5.0, off_value=1.0)
+                    return tf.identity(x_, name=_TFOUTPUT)
+                self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
 
     @check_opset_min_version(9, "onehot")
     @skip_tfjs("tfjs produces incorrect results")
@@ -3188,8 +3229,8 @@ class BackendTests(Tf2OnnxBackendTestBase):
     @check_tf_min_version("1.15")
     @check_opset_min_version(10, "quantize_and_dequantize")
     @unittest.skipIf(get_test_config().is_onnxruntime_backend and get_test_config().opset >= 21
-                     and get_test_config().backend_version < Version("1.28.0"),
-                     "onnxruntime's CPU EP has no QLinearMatMul kernel for opset 21+ before 1.28.0 "
+                     and get_test_config().backend_version < Version("1.20.0"),
+                     "onnxruntime's CPU EP has no QLinearMatMul kernel for opset 21+ before 1.20.0 "
                      "(NOT_IMPLEMENTED: Version mismatch), even though opset 21+ model loading itself "
                      "is supported")
     def test_qdq_optimizer_split_concat(self):
@@ -3324,8 +3365,6 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(x_, name=_TFOUTPUT)
         _ = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
 
-    # https://github.com/microsoft/onnxruntime/issues/17564
-    @skip_onnxruntime_backend("Blocked by onnxruntime issue #17564")
     @skip_caffe2_backend()
     def test_resize_area_align_coreners(self):
         x_shape = [1, 15, 20, 2]
@@ -3335,7 +3374,42 @@ class BackendTests(Tf2OnnxBackendTestBase):
             x_new_size_ = tf.constant(x_new_size)
             x_ = resize_area(x, x_new_size_, align_corners=True)
             return tf.identity(x_, name=_TFOUTPUT)
-        _ = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+        _ = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5)
+
+    @skip_caffe2_backend()
+    def test_resize_area_align_corners_singleton_input(self):
+        for height, width in [(1, 9), (7, 1)]:
+            with self.subTest(height=height, width=width):
+                x_val = np.arange(height * width, dtype=np.float32).reshape(1, height, width, 1)
+
+                def func(x):
+                    x_ = resize_area(x, tf.constant([3, 5]), align_corners=True)
+                    return tf.identity(x_, name=_TFOUTPUT)
+
+                self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5)
+
+    @skip_caffe2_backend()
+    def test_resize_area_downscale(self):
+        # non-integer ratios, where averaging differs from picking the nearest pixel
+        x_shape = [2, 15, 20, 3]
+        x_val = np.random.uniform(size=x_shape).astype("float32")
+        for x_new_size in [[4, 7], [7, 3], [1, 1], [15, 6]]:
+            def func(x):
+                x_new_size_ = tf.constant(x_new_size)
+                x_ = resize_area(x, x_new_size_)
+                return tf.identity(x_, name=_TFOUTPUT)
+            self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5, atol=1e-5)
+
+    @skip_caffe2_backend()
+    def test_resize_area_uint8(self):
+        # images in uint8 come out as float32
+        x_shape = [1, 9, 7, 3]
+        x_val = np.random.randint(0, 256, size=x_shape).astype("uint8")
+        def func(x):
+            x_new_size_ = tf.constant([4, 5])
+            x_ = resize_area(x, x_new_size_)
+            return tf.identity(x_, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-5, atol=1e-4)
 
 
     @skip_caffe2_backend()
@@ -4316,6 +4390,19 @@ class BackendTests(Tf2OnnxBackendTestBase):
                             {_INPUT: input_x_val, _INPUT1: boxes_val, _INPUT2: box_ind_val, _INPUT3: corp_size_val},
                             rtol=1e-05, atol=1e-04)
 
+    @check_tf_min_version("1.9")
+    @check_opset_min_version(11, "CropAndResize")
+    def test_crop_and_resize_nearest_half_pixel(self):
+        # sampling points land exactly halfway between pixels, tensorflow rounds them up
+        def func(input_x, boxes, box_ind, corp_size):
+            return tf.image.crop_and_resize(input_x, boxes, box_ind, corp_size, name=_TFOUTPUT, method='nearest')
+        input_x_val = np.arange(2 * 6 * 6 * 2).reshape([2, 6, 6, 2]).astype(np.float32)  # NHWC
+        boxes_val = np.array([[0.0, 0.0, 1.0, 1.0], [0.2, 0.0, 0.8, 0.6]]).astype(np.float32)
+        box_ind_val = np.array([0, 1]).astype(np.int32)
+        corp_size_val = np.array([3, 4]).astype(np.int32)
+        self._run_test_case(func, [_OUTPUT],
+                            {_INPUT: input_x_val, _INPUT1: boxes_val, _INPUT2: box_ind_val, _INPUT3: corp_size_val})
+
     @check_opset_min_version(11, "CropAndResize")
     def test_crop_and_resize_extrapolation(self):
         def func(input_x, boxes, box_ind, corp_size):
@@ -4848,10 +4935,10 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
         matcher = GraphMatcher(pattern, allow_reorder=False)
         match_results = list(matcher.match_ops(onnx_graph.get_nodes()))
-        self.assertTrue(len(match_results) == 0)
+        self.assertEqual(len(match_results), 0)
         matcher = GraphMatcher(pattern, allow_reorder=True)
         match_results = list(matcher.match_ops(onnx_graph.get_nodes()))
-        self.assertTrue(len(match_results) == 1)
+        self.assertEqual(len(match_results), 1)
 
     def test_add2(self):
         x_val = np.array([1.0, 2.0, -3.0, -4.0], dtype=np.float32).reshape((2, 2))

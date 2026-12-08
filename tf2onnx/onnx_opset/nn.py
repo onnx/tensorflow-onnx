@@ -1325,10 +1325,14 @@ class CropAndResize:
         roi_concat_2 = g.make_node("Concat", [const_one_one.output[0], roi_raw_second_half], attr={'axis': 0})
         final_roi = g.make_node("Concat", [roi_concat_1.output[0], roi_concat_2.output[0]], attr={'axis': 0})
         final_crop_size = build_dynamic_target_size(g, transposed_x.output[0], crop_size)
+        resize_attr = {"mode": mode, "extrapolation_value": extrapolation_value,
+                       "coordinate_transformation_mode": "tf_crop_and_resize"}
+        if mode == "nearest":
+            # tensorflow uses roundf, which rounds halfway cases up for the (non-negative) in-bounds coordinates
+            resize_attr["nearest_mode"] = "round_prefer_ceil"
         resized_x = g.make_node("Resize", [transposed_x.output[0], final_roi.output[0], const_empty_float.output[0],
                                            final_crop_size.output[0]],
-                                attr={"mode": mode, "extrapolation_value": extrapolation_value,
-                                      "coordinate_transformation_mode": "tf_crop_and_resize"})
+                                attr=resize_attr)
         recovered_x = g.make_node("Transpose", [resized_x.output[0]], attr={'perm': constants.NCHW_TO_NHWC})
         squeeze_x = GraphBuilder(g).make_squeeze({'data': recovered_x.output[0], 'axes': [0]}, return_node=True)
         g.make_node("Identity", [cond_name], outputs=[cond_out_name])
@@ -1355,7 +1359,57 @@ class CropAndResize:
         cls.any_version_after11(13, ctx, node, **kwargs)
 
 
-@tf_op(["ResizeBilinear", "ResizeNearestNeighbor", "ResizeBicubic", "ResizeArea"])
+def _area_resize_weights(in_size, out_size, align_corners):
+    """Row i holds the share of every input pixel in output pixel i, as TensorFlow's ResizeArea computes it."""
+    if align_corners and in_size > 1 and out_size > 1:
+        scale = (in_size - 1) / (out_size - 1)
+    else:
+        scale = in_size / out_size
+    weights = np.zeros((out_size, in_size), dtype=np.float64)
+    for o in range(out_size):
+        start, end = o * scale, (o + 1) * scale
+        for i in range(int(np.floor(start)), int(np.ceil(end))):
+            overlap = min(end, i + 1) - max(start, i)
+            if overlap > 0:
+                weights[o, min(i, in_size - 1)] += overlap
+    return weights / scale
+
+
+@tf_op("ResizeArea")
+class ResizeArea:
+    @classmethod
+    def version_1(cls, ctx, node, **kwargs):
+        # float32 out = ResizeArea(T images, int32 size)
+        # Each output pixel is the average of the input pixels its box covers. ONNX Resize has no
+        # such mode, but with known sizes it is separable: out = rows @ image @ cols per channel.
+        shape = ctx.get_shape(node.input[0])
+        utils.make_sure(shape is not None and len(shape) == 4 and shape[1] > 0 and shape[2] > 0
+                        and node.inputs[1].is_const(),
+                        "ResizeArea needs a known input height and width and a constant size for node %s", node.name)
+        _, h, w, _ = shape
+        nh, nw = node.inputs[1].get_tensor_value()
+        align_corners = bool(node.get_attr_value("align_corners", False))
+        dtype = ctx.get_dtype(node.output[0])
+        np_dtype = utils.map_onnx_to_numpy_type(dtype)
+
+        images = node.input[0]
+        if ctx.get_dtype(images) != dtype:
+            images = ctx.make_node("Cast", [images], attr={"to": dtype}).output[0]
+        images_nchw = ctx.make_node("Transpose", [images], {"perm": constants.NHWC_TO_NCHW})
+        row_weights = _area_resize_weights(h, nh, align_corners).astype(np_dtype)
+        col_weights = _area_resize_weights(w, nw, align_corners).T.astype(np_dtype)
+        rows = ctx.make_const(utils.make_name("area_rows"), row_weights)
+        cols = ctx.make_const(utils.make_name("area_cols"), col_weights)
+        resized = ctx.make_node("MatMul", [rows.output[0], images_nchw.output[0]])
+        resized = ctx.make_node("MatMul", [resized.output[0], cols.output[0]])
+        shapes = node.output_shapes
+        dtypes = node.output_dtypes
+        ctx.remove_node(node.name)
+        ctx.make_node("Transpose", resized.output, {"perm": constants.NCHW_TO_NHWC},
+                      name=node.name, outputs=node.output, shapes=shapes, dtypes=dtypes)
+
+
+@tf_op(["ResizeBilinear", "ResizeNearestNeighbor", "ResizeBicubic"])
 class Resize:
     @classmethod
     def version_7(cls, ctx, node, **kwargs):

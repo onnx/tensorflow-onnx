@@ -234,8 +234,8 @@ class Tf2OnnxInternalTests(Tf2OnnxBackendTestBase):
         )
         g = GraphUtil.create_graph_from_onnx_graph(graph_proto)
         n1 = g.get_node_by_name("n1")
-        self.assertTrue("my_attr" in n1.attr)
-        self.assertTrue("my_attr" not in n1.get_onnx_attrs())
+        self.assertIn("my_attr", n1.attr)
+        self.assertNotIn("my_attr", n1.get_onnx_attrs())
 
         n1 = helper.make_node("Conv", ["X", "W"], ["Y"], name="n1", domain="my_domain", my_attr="my_attr")
         graph_proto = helper.make_graph(
@@ -248,8 +248,8 @@ class Tf2OnnxInternalTests(Tf2OnnxBackendTestBase):
         )
         g = GraphUtil.create_graph_from_onnx_graph(graph_proto)
         n1 = g.get_node_by_name("n1")
-        self.assertTrue("my_attr" in n1.attr)
-        self.assertTrue("my_attr" in n1.get_onnx_attrs())
+        self.assertIn("my_attr", n1.attr)
+        self.assertIn("my_attr", n1.get_onnx_attrs())
 
     def test_tensor_data(self):
         tensors = {
@@ -266,9 +266,9 @@ class Tf2OnnxInternalTests(Tf2OnnxBackendTestBase):
 
         for tf_node in sess.graph.get_operations():
             name = tf_node.name
-            self.assertTrue(name in tensors.keys())
+            self.assertIn(name, tensors.keys())
 
-            self.assertTrue("value" in tf_node.node_def.attr)
+            self.assertIn("value", tf_node.node_def.attr)
             # convert to onnx tensor value
             tensor_value = tf_utils.tf_to_onnx_tensor(
                 tf_utils.get_tf_node_attr(tf_node, "value"),
@@ -287,6 +287,9 @@ class Tf2OnnxInternalTests(Tf2OnnxBackendTestBase):
         # opset 7/8 shipped with IR3 but tf2onnx needs IR4 for PlaceholderWithDefault.
         self.assertEqual(constants.OPSET_TO_IR_VERSION[7], 4)
         self.assertEqual(constants.OPSET_TO_IR_VERSION[8], 4)
+        # The keras2onnx default stays at the table-backed maximum even when
+        # newer registry-only opsets are added to OPSET_TO_IR_VERSION.
+        self.assertEqual(constants.MAX_TABLE_OPSET, max(row[2] for row in helper.VERSION_TABLE))
         # every opset the installed onnx package knows about must be mapped.
         self.assertIn(defs.onnx_opset_version(), constants.OPSET_TO_IR_VERSION)
         # no regression for the previously hand-maintained entries.
