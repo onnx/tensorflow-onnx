@@ -6,6 +6,7 @@ tf2onnx.utils - misc utilities for tf2onnx
 """
 
 import collections
+import importlib.util
 import inspect
 import logging
 import os
@@ -513,6 +514,43 @@ def create_vague_shape_like(shape):
 
 def get_onnx_version():
     return __version__
+
+
+# onnxruntime prefixes load errors with the C++ location, e.g.
+# "...model_load_utils.h:56 void onnxruntime::...ValidateOpsetForDomain(...) ONNX Runtime only ...".
+_ORT_ERROR_LOCATION = re.compile(r"^.*?\.(?:h|cc|cpp):\d+ .*?\) ", re.DOTALL)
+
+
+def onnxruntime_load_error(opset):
+    """Return why the installed onnxruntime cannot load an ai.onnx model at this opset, else None.
+
+    Loads a one-node Identity model stamped with the opset and the IR version tf2onnx writes for
+    it, which is also how the opset ceilings in CI were measured. Returns None when onnxruntime is
+    not installed or cannot be imported, when the installed onnx does not know the opset (that case
+    has its own warning), or when the model loads. It only checks that the opset can be loaded, not
+    that every operator has a kernel at that opset.
+    """
+    if opset not in constants.OPSET_TO_IR_VERSION:
+        return None
+    if importlib.util.find_spec("onnxruntime") is None:
+        return None
+    try:
+        import onnxruntime as ort  # pylint: disable=import-outside-toplevel
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+    graph = helper.make_graph(
+        [helper.make_node("Identity", ["x"], ["y"])], "opset_probe",
+        [helper.make_tensor_value_info("x", onnx_pb.TensorProto.FLOAT, [1])],
+        [helper.make_tensor_value_info("y", onnx_pb.TensorProto.FLOAT, [1])])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid(constants.ONNX_DOMAIN, opset)],
+                              ir_version=constants.OPSET_TO_IR_VERSION[opset])
+    try:
+        ort.InferenceSession(model.SerializeToString(), providers=["CPUExecutionProvider"])
+    except Exception as e:  # pylint: disable=broad-except
+        message = str(e).strip()
+        return _ORT_ERROR_LOCATION.sub("", message.split("error: ", 1)[-1]) or message
+    return None
 
 
 def make_opsetid(domain, version):
