@@ -240,7 +240,18 @@ Only valid with parameter `--saved_model`. If a model contains a list of concret
 
 #### --target
 
-Some models require special handling to run on some runtimes. In particular, the model may use unsupported data types. Workarounds are activated with ```--target TARGET```. Currently supported values are listed on this [wiki](https://github.com/onnx/tensorflow-onnx/wiki/target). If your model will be run on Windows ML, you should specify the appropriate target value.
+Some models require special handling to run on some runtimes. In particular, the model may use unsupported data types. Workarounds are activated with ```--target TARGET```. If your model will be run on Windows ML, you should specify the appropriate target value.
+
+| Target | Runtime | Workaround |
+| --- | --- | --- |
+| `rs4` | Windows ML in the Windows 10 April 2018 Update (RS4) | Turns scalar constant inputs of broadcasting ops such as `Add` and `Mul` into 1-D tensors. Only applies below opset 7. |
+| `rs5` | Windows ML in the Windows 10 October 2018 Update (RS5) | Casts non-float inputs of `Unsqueeze`, `Mul`, `Concat`, `Slice` and `Transpose` to float, and the outputs back. |
+| `rs6` | Windows ML in the Windows 10 update after RS5 | Casts non-float inputs of `Div`, `IsNaN`, `Max`, `Min`, `ReduceSum`, `Slice` (not at opset 10), `Split`, `Tile`, `Transpose` and `Where` to float, and the outputs back. Computes `OneHot` in int64. |
+| `caffe2` | Caffe2 from before February 2018 | Rewrites `Pow(a, b)` as `Exp(Log(a) * b)`. Only applies below opset 7. |
+| `tensorrt` | TensorRT | For `ResizeNearestNeighbor` with `half_pixel_centers`, uses the `half_pixel` coordinate transformation instead of `tf_half_pixel_for_nn`, which TensorRT does not support. |
+| `nhwc` | A runtime that implements the `ChannelsLast*` ops | Replaces `Conv`, pooling, normalization and other channels-first ops with `ChannelsLast*` ops in the `ai.onnx.contrib` domain, which take channels-last input. Standard ONNX runtimes cannot run the result. |
+
+The command line accepts one target. The Python API accepts several, as a list in the `target` argument.
 
 #### --extra_opset
 
