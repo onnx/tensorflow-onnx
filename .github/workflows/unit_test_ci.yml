@@ -8,8 +8,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
   push:
     branches:
       - main
@@ -140,7 +138,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/unit_test
+      - uses: $/.github/actions/unit_test
         with:
           tf_version: ${{ matrix.tf_version }}
           python_version: ${{ matrix.python_version }}
@@ -159,6 +157,25 @@ jobs:
           name: Test Results (${{ matrix.os }}-tf${{ matrix.tf_version }}-py${{ matrix.python_version }}-opset${{ matrix.opset_version }}-onnx${{ matrix.onnx_version }})
           path: junit/test-results.xml
 
+  # Branch protection needs one fixed-name result for the whole matrix.
+  # Experimental entries use continue-on-error, so they do not make this
+  # aggregated result fail.
+  unit-test-gate:
+    name: Unit Test
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the unit-test matrix to pass
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "${RESULT}" != "success" ]; then
+            echo "::error::Required unit-test matrix result: ${RESULT}"
+            exit 1
+          fi
+
   publish-test-results:
     name: "Publish Tests Results to Github"
     needs: [test]
@@ -166,7 +183,7 @@ jobs:
     permissions:
       checks: write
       pull-requests: write
-    uses: ./.github/workflows/publish-test-results.yml
+    uses: $/.github/workflows/publish-test-results.yml
 
   tflite-op-coverage:
     # Advisory guard that flags TFLite builtins with no @tfl_op handler

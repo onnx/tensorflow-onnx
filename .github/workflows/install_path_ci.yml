@@ -31,8 +31,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**.md'
   push:
     branches:
       - main
@@ -74,6 +72,24 @@ jobs:
         with:
           tf_version: ${{ matrix.tf_version }}
           tf2onnx_spec: ${{ inputs.tf2onnx_spec }}
+
+  # Branch protection needs one fixed-name result for the supported-TF matrix;
+  # the advisory matrix is intentionally not a dependency of this gate.
+  install-path-gate:
+    name: Install Path (TF 2.13/2.15)
+    needs: required
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the supported-TensorFlow matrix to pass
+        env:
+          RESULT: ${{ needs.required.result }}
+        run: |
+          if [ "${RESULT}" != "success" ]; then
+            echo "::error::Required install-path matrix result: ${RESULT}"
+            exit 1
+          fi
 
   advisory:
     # Newer TF versions users install today. Advisory until the

@@ -7,17 +7,23 @@ name: Publish Test Results
 on:
   workflow_call:
 
+# Grant nothing by default; the publishing job below requests only what it needs.
+permissions: {}
+
 jobs:
   publish-test-results:
     name: "Publish Tests Results to Github"
     runs-on: ubuntu-latest
     if: always()
+    permissions:
+      checks: write  # create the "Test Results" check run
+      pull-requests: write  # post the test summary comment on pull requests
     steps:
       - name: Download Artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
       - name: Publish Test Results
-        uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d # v2.25.0
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: "artifacts/**/*.xml"

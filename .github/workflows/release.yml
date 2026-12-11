@@ -36,7 +36,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install packaging tools
-        run: python -m pip install build twine
+        run: python -m pip install build check-wheel-contents twine
 
       - name: Build wheel and sdist
         run: python -m build
@@ -44,14 +44,29 @@ jobs:
       - name: Check distribution metadata
         run: python -m twine check dist/*
 
+      - name: Check wheel contents
+        run: check-wheel-contents dist/*.whl
+
       - name: Verify distribution version and contents
         run: |
           python - <<'PY'
+          import os
           import pathlib
           import tarfile
           import zipfile
 
           expected_version = pathlib.Path("VERSION_NUMBER").read_text(encoding="utf-8").strip()
+
+          # On a tag push, the tag must name the version being built. Otherwise a tag on a
+          # commit whose VERSION_NUMBER was not bumped would publish the old version.
+          ref = os.environ.get("GITHUB_REF", "")
+          if ref.startswith("refs/tags/"):
+              tag = ref[len("refs/tags/"):]
+              assert tag == f"v{expected_version}", (
+                  f"tag {tag!r} does not match VERSION_NUMBER {expected_version!r}; "
+                  f"expected tag 'v{expected_version}'"
+              )
+
           wheel = next(pathlib.Path("dist").glob("*.whl"))
           source = next(pathlib.Path("dist").glob("*.tar.gz"))
           assert f"-{expected_version}-" in wheel.name, wheel.name
