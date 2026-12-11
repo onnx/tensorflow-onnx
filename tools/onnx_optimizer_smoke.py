@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Run two tf2onnx optimizers on small ONNX models without TensorFlow.
+"""Check an installed onnx package against tf2onnx's optimizers without TensorFlow.
 
-Used by the ONNX package-compatibility lanes (onnx_1_23_compat_ci.yml and
-onnx_release_candidate_ci.yml) to check a given onnx package against
-tf2onnx's graph and optimizer code.
+Runs tf2onnx's default optimizers on two small ONNX models (Identity pair,
+Transpose pair) at the latest opset of the installed onnx, validates the
+results with onnx.checker, and checks the Identity and Transpose counts.
+Used by onnx_1_23_compat_ci.yml and onnx_release_candidate_ci.yml.
 """
 
 import sys

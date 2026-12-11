@@ -2,13 +2,18 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# ONNX release candidate check (#2503 DoD 7).
+# Newest ONNX package check (#2503 DoD 7).
 #
-# Every Monday this lane finds the newest ONNX prerelease on PyPI that is newer
-# than the latest stable release (tools/latest_pypi_prerelease.py) and runs
-# tools/onnx_optimizer_smoke.py against it, so an ONNX API change reaches us
-# before the stable release does. When there is no such prerelease, the lane
-# passes and says so in the job summary. A manual run can test a given ONNX
+# This lane tests the newest ONNX package on PyPI: the latest prerelease that
+# is newer than the latest stable release (tools/latest_pypi_prerelease.py),
+# or the latest stable release when there is no such prerelease. It runs
+# tools/onnx_optimizer_smoke.py, which runs tf2onnx's default optimizers on
+# two small models and checks two of the results.
+#
+# It runs on every PR to main, on every push to main, and every Monday. The
+# weekly run covers ONNX releases published between commits. A prerelease that
+# is replaced by the next prerelease or by the stable release before the
+# Monday run is not tested on its own. A manual run can test a given ONNX
 # version instead (input `onnx_version`).
 #
 # The lane does not install TensorFlow. ONNX 1.23 and later require
@@ -17,26 +22,29 @@
 # could not be told apart from an ONNX API change (same reason as
 # onnx_1_23_compat_ci.yml).
 #
-# GitHub only notifies the last person who edited the cron line about
-# scheduled failures, so on the schedule the `notify` job opens or updates an
-# issue that mentions the maintainers in NOTIFY, and closes it once the check
-# passes again (same as install_path_ci.yml).
+# On PRs and pushes the job is advisory (continue-on-error). On the schedule
+# it is not, so that the `notify` job sees a failure: GitHub only notifies the
+# last person who edited the cron line about scheduled failures, so `notify`
+# opens or updates an issue that mentions the maintainers in NOTIFY, and
+# closes it once a scheduled run passes again (same as install_path_ci.yml).
+# Because the lane always tests a version, a pass means that version was
+# tested.
 
 name: ONNX Release Candidate
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/onnx_release_candidate_ci.yml"
-      - "tools/latest_pypi_prerelease.py"
-      - "tools/test_latest_pypi_prerelease.py"
-      - "tools/onnx_optimizer_smoke.py"
+    branches:
+      - main
+  push:
+    branches:
+      - main
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
     inputs:
       onnx_version:
-        description: "ONNX version to test instead of the newest prerelease (e.g. 1.24.0rc1)"
+        description: "ONNX version to test instead of the newest one on PyPI (e.g. 1.24.0rc1)"
         required: false
         default: ""
 
@@ -44,14 +52,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # One group per event, so a push or manual run never cancels a pending
+  # scheduled run; only PR runs cancel each other.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test-onnx-release-candidate:
-    name: ONNX release candidate optimizer smoke
+    name: ONNX newest package optimizer smoke (advisory)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: ${{ github.event_name != 'schedule' }}
+    outputs:
+      version: ${{ steps.onnx.outputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +76,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Test prerelease resolver
+      - name: Test version resolver
         run: |
           python -m pip install packaging
           python -m unittest tools/test_latest_pypi_prerelease.py
@@ -82,17 +95,16 @@ jobs:
             curl --fail --retry 3 --retry-all-errors --retry-delay 2 \
               --silent --show-error https://pypi.org/pypi/onnx/json \
               --output "${metadata}"
-            version="$(python tools/latest_pypi_prerelease.py "${metadata}")"
+            version="$(python tools/latest_pypi_prerelease.py --fallback-stable "${metadata}")"
+          fi
+          if [[ -z "${version}" ]]; then
+            echo "Could not resolve an ONNX version to test." >&2
+            exit 1
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
-          if [[ -n "${version}" ]]; then
-            echo "Testing ONNX ${version}" >> "${GITHUB_STEP_SUMMARY}"
-          else
-            echo "No ONNX release candidate newer than the latest stable release." >> "${GITHUB_STEP_SUMMARY}"
-          fi
+          echo "Testing ONNX ${version}" >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Install ONNX and tf2onnx core dependencies
-        if: steps.onnx.outputs.version != ''
         env:
           ONNX_VERSION: ${{ steps.onnx.outputs.version }}
         run: |
@@ -102,7 +114,6 @@ jobs:
           python -m pip check
 
       - name: Exercise tf2onnx optimizers without TensorFlow
-        if: steps.onnx.outputs.version != ''
         run: python tools/onnx_optimizer_smoke.py
 
   notify:
@@ -121,6 +132,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULT: ${{ needs.test-onnx-release-candidate.result }}
+          VERSION: ${{ needs.test-onnx-release-candidate.outputs.version }}
           NOTIFY: '@andife @ryol8888'
           TITLE: 'ONNX release candidate lane failed on the weekly run'
         run: |
@@ -128,13 +140,13 @@ jobs:
             --jq "map(select(.title == \"${TITLE}\")) | .[0].number // empty")
           if [ "${RESULT}" = "success" ]; then
             if [ -n "${number}" ]; then
-              gh issue close "${number}" --comment "The scheduled ONNX release candidate check passes again: ${RUN_URL}"
+              gh issue close "${number}" --comment "The scheduled check passes again on ONNX ${VERSION}: ${RUN_URL}"
             fi
             exit 0
           fi
-          body="The scheduled ONNX release candidate check did not pass (${RESULT}): ${RUN_URL}
+          body="The scheduled ONNX package check did not pass (${RESULT}, ONNX ${VERSION:-not resolved}): ${RUN_URL}
 
-          The job summary names the ONNX version that was tested.
+          See the failed step's log.
 
           cc ${NOTIFY}"
           if [ -n "${number}" ]; then
