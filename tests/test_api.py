@@ -77,6 +77,30 @@ class ApiTests(Tf2OnnxBackendTestBase):
     def test_keras_api_large(self):
         self._test_keras_api(large_model=True)
 
+    @check_tf_min_version("2.2")
+    @check_opset_min_version(11, "Ragged boolean mask")
+    def test_keras_ragged_tensor_structured_output(self):
+        class RaggedOutputModel(tf.keras.Model):
+            def call(self, x):
+                return {"scores": tf.ragged.boolean_mask(x, x > 0), "dense": x * 2.0}
+
+        model = RaggedOutputModel()
+        x = np.array([[1, -1, 2], [4, 5, 6], [-1, 7, -1], [-1, -1, -1]], dtype=np.float32)
+        expected = model(x)
+        spec = (tf.TensorSpec((None, 3), tf.float32, name="x"),)
+        output_path = os.path.join(self.test_data_directory, "ragged_keras_output.onnx")
+
+        model_proto, _ = tf2onnx.convert.from_keras(
+            model, input_signature=spec, opset=self.config.opset, output_path=output_path
+        )
+        output_names = [n.name for n in model_proto.graph.output]
+        self.assertEqual(output_names, ["dense", "scores", "scores_row_splits"])
+
+        dense, scores, row_splits = self.run_onnxruntime(output_path, {"x": x}, output_names)
+        self.assertAllEqual(expected["dense"], dense)
+        self.assertAllEqual(expected["scores"].flat_values, scores)
+        self.assertAllEqual(expected["scores"].row_splits, row_splits)
+
     @requires_custom_ops()
     @check_tf_min_version("1.15")
     @check_opset_min_version(11, "SparseToDense")
@@ -188,6 +212,33 @@ class ApiTests(Tf2OnnxBackendTestBase):
         output_names = [n.name for n in model_proto.graph.output]
         res_onnx = self.run_onnxruntime(output_path, {'x': x}, output_names)
         self.assertAllClose(res_tf, res_onnx[0], rtol=1e-5, atol=1e-5)
+
+    @check_tf_min_version("2.2")
+    def test_function_ragged_tensor_structured_output(self):
+        @tf.function
+        def func(splits, values):
+            ragged = tf.RaggedTensor.from_row_splits(values, splits, validate=True)
+            return {"output": ragged}
+
+        output_path = os.path.join(self.test_data_directory, "ragged_structured_output.onnx")
+        splits = np.array([0, 2, 3], dtype=np.int64)
+        values = np.array([[1.0], [2.0], [3.0]], dtype=np.float32)
+        spec = (
+            tf.TensorSpec((None,), tf.int64, name="splits"),
+            tf.TensorSpec((None, 1), tf.float32, name="values"),
+        )
+
+        model_proto, _ = tf2onnx.convert.from_function(
+            func, input_signature=spec, opset=self.config.opset, output_path=output_path
+        )
+        output_names = [n.name for n in model_proto.graph.output]
+
+        self.assertEqual(output_names, ["output", "output_row_splits"])
+        actual_values, actual_splits = self.run_onnxruntime(
+            output_path, {"splits": splits, "values": values}, output_names
+        )
+        self.assertAllEqual(values, actual_values)
+        self.assertAllEqual(splits, actual_splits)
 
     @check_tf_min_version("1.15")
     def _test_graphdef(self):
