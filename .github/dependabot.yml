@@ -25,6 +25,7 @@ updates:
     cooldown:
       default-days: 7
     allow:
+      - dependency-name: "pytest"
       - dependency-name: "ruff"
     open-pull-requests-limit: 5
     labels:
