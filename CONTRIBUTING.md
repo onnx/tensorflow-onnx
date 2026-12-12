@@ -65,6 +65,10 @@ reuse lint
 ```
 
 
+# Releases
+Releases are tagged on `main` and published to PyPI by CI. See [RELEASE.md](RELEASE.md).
+
+
 # Code of conduct
 This project has adopted the [ONNX Code of Conduct](https://onnx.ai/codeofconduct.html).
 For questions or to report violations, contact [conduct@lfai.foundation](mailto:conduct@lfai.foundation).
