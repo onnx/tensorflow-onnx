@@ -692,7 +692,8 @@ def load_tests_from_yaml(path):
     base_dir = os.path.dirname(path)
 
     tests = {}
-    config = yaml.safe_load(open(path, 'r').read())
+    with open(path, 'r') as config_file:
+        config = yaml.safe_load(config_file)
     for name, settings in config.items():
         if name in tests:
             raise ValueError("Found duplicated test: {}".format(name))
