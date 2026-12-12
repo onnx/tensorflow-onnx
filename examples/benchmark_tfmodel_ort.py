@@ -8,7 +8,6 @@ import datetime
 import os
 import subprocess
 import sys
-import tarfile
 import time
 
 import numpy
@@ -69,9 +68,7 @@ def download_model(url, dest, verbose=True):
     if not os.path.exists(tname):
         if verbose:
             print("Untar %r." % tname)
-        tar = tarfile.open(fpath)
-        tar.extractall(tname)
-        tar.close()
+        utils.extract_model_tar(fpath, tname)
     return fpath, tname
 
 

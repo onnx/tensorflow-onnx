@@ -7,7 +7,6 @@ with a model downloaded from Tensorflow Hub.
 import datetime
 import os
 import subprocess
-import tarfile
 import time
 import zipfile
 from collections import OrderedDict
@@ -94,11 +93,12 @@ def download_model(url, dest, verbose=True):
     Downloads a model from tfhub and unzips it.
     The function assumes the format is `.tar.gz`.
     """
+    from tf2onnx import utils
+
     if not os.path.exists(dest):
         os.makedirs(dest)
     fpath = os.path.join(dest, "model.tar.gz")
     if not os.path.exists(fpath):
-        from tf2onnx import utils
         if verbose:
             print("Download %r." % fpath)
         utils.get_url(url, fpath)
@@ -106,9 +106,7 @@ def download_model(url, dest, verbose=True):
     if not os.path.exists(tname):
         if verbose:
             print("Untar %r." % tname)
-        tar = tarfile.open(fpath)
-        tar.extractall(tname)
-        tar.close()
+        utils.extract_model_tar(fpath, tname)
     return fpath, tname
 
 
