@@ -12,6 +12,7 @@ import argparse
 import collections
 import csv
 import os
+from contextlib import nullcontext
 
 from onnx import ModelProto
 
@@ -140,34 +141,31 @@ def get_args():
 
 def main():
     args = get_args()
-    if args.output:
-        fp = open(args.output, "w")
-        fp.write("model,seen,maxlength,length,pattern\n")
+    with open(args.output, "w") if args.output else nullcontext() as fp:
+        if fp is not None:
+            fp.write("model,seen,maxlength,length,pattern\n")
 
-    summary_combined = collections.defaultdict(int)
-    for fname in args.infile:
-        summary = collections.defaultdict(int)
-        for n in range(2, args.max_nodes):
-            if fname.endswith(".onnx"):
-                one_file(fname, summary, n)
-                summary_sorted = sorted(summary.items(), key=lambda x: x[1], reverse=True)
-                name = os.path.basename(fname)
-                for k, v in summary_sorted:
-                    if v > args.min_frequency:
-                        print("{},{},{}".format(name, v, k))
-                if args.output:
+        summary_combined = collections.defaultdict(int)
+        for fname in args.infile:
+            summary = collections.defaultdict(int)
+            for n in range(2, args.max_nodes):
+                if fname.endswith(".onnx"):
+                    one_file(fname, summary, n)
+                    summary_sorted = sorted(summary.items(), key=lambda x: x[1], reverse=True)
+                    name = os.path.basename(fname)
                     for k, v in summary_sorted:
                         if v > args.min_frequency:
-                            l = len(k.split(","))
-                            fp.write("{},{},{},{},\"{}\"\n".format(name, v, n, l, k))
-            else:
-                read_csv(fname, summary)
+                            print("{},{},{}".format(name, v, k))
+                    if fp is not None:
+                        for k, v in summary_sorted:
+                            if v > args.min_frequency:
+                                l = len(k.split(","))
+                                fp.write("{},{},{},{},\"{}\"\n".format(name, v, n, l, k))
+                else:
+                    read_csv(fname, summary)
 
-            for k, v in summary.items():
-                summary_combined[k] += v
-
-    if args.output:
-        fp.close()
+                for k, v in summary.items():
+                    summary_combined[k] += v
 
     if args.summary:
         summary_sorted = sorted(summary_combined.items(), key=lambda x: x[1], reverse=True)
