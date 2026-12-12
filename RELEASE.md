@@ -18,8 +18,12 @@ minor version had its own release branch.
   `1.18.0rc1` or `1.18.0`. Between releases it keeps the last released version.
 - The tag is `v` followed by `VERSION_NUMBER`, for example `v1.18.0rc1`. On a tag
   push the build job fails if the tag does not match, so nothing is published.
-- PyPI accepts each version only once. A broken release is followed by a new
-  version; a tag is not moved or pushed again.
+- Release tags are immutable once pushed, even if the build fails or the
+  deployment is rejected before any files reach PyPI. Leave the tag on its
+  original commit. For the next attempt, update `VERSION_NUMBER` and use a
+  new tag (for example, `v1.18.0rc2` after `v1.18.0rc1`).
+- Published release artifacts are immutable. Publish corrections under a new
+  version (for example, `1.18.1` for a correction to `1.18.0`).
 
 ## Steps
 
