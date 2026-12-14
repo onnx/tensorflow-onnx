@@ -13,14 +13,17 @@ line or python api.
 
 ---
 
-## 🛠 Maintainer Wanted
+## 🛠 Join Our Maintainer Team
 
-We are currently **looking for a new maintainer** to help support and evolve the `tf2onnx` project.
+We are looking to **expand our maintainer team** to help support and evolve the `tf2onnx` project.
 
 If you're passionate about the ONNX standard or contributing to the open source machine learning ecosystem, we'd love to hear from you! This is a great opportunity to contribute to a widely used project and collaborate with the ONNX community.
 
+**How to get started:**
+You don't need any special rights to help. Anyone can work on open topics, triage and answer issues, review pull requests, and submit changes for approval. Under the [ONNX governance rules](https://github.com/onnx/onnx/blob/main/community/readme.md#approvers), approver rights come later: approvers need to have been active Contributors for at least 3 months and be sponsored by a SIG chair. Contributing regularly is the way onto the maintainer team.
+
 **To express interest:**
-Please open an issue or comment on [this thread](https://github.com/onnx/tensorflow-onnx/issues) and let us know about your interest and background.
+Please [open an issue](https://github.com/onnx/tensorflow-onnx/issues/new) and let us know about your interest and background.
 
 ---
 
@@ -28,7 +31,8 @@ __Note: tensorflow.js support is experimental. While we tested it with many tfjs
 
 TensorFlow has many more ops than ONNX and occasionally mapping a model to ONNX creates issues.
 
-You find a list of supported TensorFlow ops and their mapping to ONNX [here](support_status.md).
+The generated [operator handler coverage](support_status.md) lists TensorFlow operators with registered ONNX
+conversion handlers. It is an implementation inventory rather than a guarantee that every model will convert.
 
 The common issues we run into we try to document here [Troubleshooting Guide](Troubleshooting.md).
 
@@ -114,17 +118,18 @@ also repair an environment broken by the old README order, e.g.
 
 Once dependencies are installed, from the tensorflow-onnx folder call:
 
-```python setup.py install```
+```
+python -m pip install -e .
+```
 
-or
+tensorflow-onnx requires onnx-1.14 or better and will install/upgrade onnx if needed.
 
-```python setup.py develop```
+To create a wheel and source distribution:
 
-tensorflow-onnx requires onnx-1.9 or better and will install/upgrade onnx if needed.
-
-To create a wheel for distribution:
-
-```python setup.py bdist_wheel```
+```
+python -m pip install build
+python -m build
+```
 
 ## Getting started
 
@@ -134,6 +139,10 @@ To get started with `tensorflow-onnx`, run the `tf2onnx.convert` command, provid
 * a name for the ONNX output file:
 
 ```python -m tf2onnx.convert --saved-model tensorflow-model-path --output model.onnx```
+
+The installed `tf2onnx` command is an equivalent shorthand:
+
+```tf2onnx --saved-model tensorflow-model-path --output model.onnx```
 
 The above command uses a default of `15` for the ONNX opset. If you need a newer opset, or want to limit your model to use an older opset then you can provide the `--opset` argument to the command. If you are unsure about which opset to use, refer to the [ONNX operator documentation](https://github.com/onnx/onnx/releases).
 
@@ -301,7 +310,7 @@ There are 2 types of tests.
 
 ### Unit test
 ```
-python setup.py test
+python -m pytest
 ```
 
 ### Validate pre-trained TensorFlow models

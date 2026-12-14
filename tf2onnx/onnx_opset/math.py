@@ -199,6 +199,37 @@ class ClipByValueOp:
     def version_12(cls, ctx, node, **kwargs):
         node.type = 'Clip' # clip supports all types now
 
+@tf_op("Log1p")
+class Log1p:
+    @classmethod
+    def version_11(cls, ctx, node, **kwargs):
+        # Use Goldberg's x * (log(u) / (u - 1)) with u = 1 + x, taking the factor as 1
+        # when u rounds to 1. Multiply after choosing the factor so Where cannot lose signed zero.
+        # Above 1 / eps, clamp x and divide log(u) by the same bound to avoid inf / inf.
+        dtype = ctx.get_dtype(node.input[0])
+        utils.make_sure(dtype in [onnx_pb.TensorProto.FLOAT16, onnx_pb.TensorProto.FLOAT, onnx_pb.TensorProto.DOUBLE],
+                        "Log1p is only supported for float16, float32 and float64 inputs, node %s", node.name)
+        np_dtype = utils.map_onnx_to_numpy_type(dtype)
+        x = node.input[0]
+        one = ctx.make_const(utils.make_name("one"), np.array(1, np_dtype)).output[0]
+        large = ctx.make_const(utils.make_name("large"), np.array(1 / np.finfo(np_dtype).eps, np_dtype)).output[0]
+        u = ctx.make_node("Add", [x, one]).output[0]
+        log_u = ctx.make_node("Log", [u]).output[0]
+        u_minus_one = ctx.make_node("Sub", [u, one]).output[0]
+        ratio = ctx.make_node("Div", [log_u, u_minus_one]).output[0]
+        u_is_one = ctx.make_node("Equal", [u, one]).output[0]
+        ratio = ctx.make_node("Where", [u_is_one, one, ratio]).output[0]
+        x_is_large = ctx.make_node("Greater", [x, large]).output[0]
+        large_ratio = ctx.make_node("Div", [log_u, large]).output[0]
+        ratio = ctx.make_node("Where", [x_is_large, large_ratio, ratio]).output[0]
+        bounded_x = ctx.make_node("Min", [x, large]).output[0]
+        shapes = node.output_shapes
+        dtypes = node.output_dtypes
+        ctx.remove_node(node.name)
+        ctx.make_node("Mul", [bounded_x, ratio], name=node.name, outputs=node.output,
+                      shapes=shapes, dtypes=dtypes)
+
+
 @tf_op(["LogSoftmax", "Softmax"])
 class Softmax:
     @classmethod
@@ -390,7 +421,7 @@ class MatMul:
         if transpose_a != 0:
             shape = ctx.get_shape(node.input[0])
             if shape:
-                perm = list(range(0, len(shape)))
+                perm = list(range(len(shape)))
                 tmp = perm[-1]
                 perm[-1] = perm[-2]
                 perm[-2] = tmp
@@ -399,7 +430,7 @@ class MatMul:
         if transpose_b != 0:
             shape = ctx.get_shape(node.input[1])
             if shape:
-                perm = list(range(0, len(shape)))
+                perm = list(range(len(shape)))
                 tmp = perm[-1]
                 perm[-1] = perm[-2]
                 perm[-2] = tmp
@@ -564,16 +595,22 @@ class CumProd:
         # opset 10 required for Slice to support starts/ends/axes/steps as inputs
         axis_node = node.inputs[1]
         is_axis_const = axis_node.is_const()
+        input_rank = len(ctx.get_shape(node.input[0]))
         if is_axis_const: # we can compute axis value right now
             axis = axis_node.get_tensor_value()
+            if axis < 0:
+                axis += input_rank
             axis_node = ctx.make_const(utils.make_name("axis"), np.array([axis], dtype=np.int64))
         else:
             axis_node = ctx.make_node("Cast", inputs=[axis_node.output[0]], attr={"to": onnx_pb.TensorProto.INT64},
                                       op_name_scope=node.name, outputs=[utils.make_name("axis")])
             axis_node = GraphBuilder(ctx).make_unsqueeze({'data': axis_node.output[0], 'axes': [0]}, return_node=True)
+            # map a negative axis to its positive equivalent
+            rank_node = ctx.make_const(utils.make_name("rank"), np.array([input_rank], dtype=np.int64))
+            axis_node = ctx.make_node("Mod", inputs=[axis_node.output[0], rank_node.output[0]],
+                                      op_name_scope=node.name, outputs=[utils.make_name("axis")])
             axis = axis_node.output[0]
 
-        input_rank = len(ctx.get_shape(node.input[0]))
         cond_true_node = ctx.make_const(utils.make_name("cond_in"), np.ones((), dtype=bool))
         input_shape_node = ctx.make_node("Shape", inputs=[node.input[0]], op_name_scope=node.name,
                                          outputs=[utils.make_name("input_shape")])
