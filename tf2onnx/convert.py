@@ -370,6 +370,21 @@ def tensor_names_from_structed(concrete_func, input_names, output_names):
     return tensors_to_rename
 
 
+def _make_unique_names(names):
+    """Add _1, _2, ... to repeated names so that every name is unique."""
+    used_names = set()
+    new_names = []
+    for name in names:
+        new_name = name
+        i = 0
+        while new_name in used_names:
+            i += 1
+            new_name = name + "_" + str(i)
+        used_names.add(new_name)
+        new_names.append(new_name)
+    return new_names
+
+
 def _rename_duplicate_keras_model_names(model):
     """
     In very rare cases, keras has a bug where it will give multiple outputs the same name.
@@ -382,17 +397,7 @@ def _rename_duplicate_keras_model_names(model):
         # In very rare cases, keras has a bug where it will give multiple outputs the same name
         # We must edit the model or the TF trace will fail
         old_out_names = out_names
-        used_names = set()
-        new_out_names = []
-        for name in out_names:
-            new_name = name
-            i = 0
-            while new_name in used_names:
-                i += 1
-                new_name = name + "_" + str(i)
-            used_names.add(new_name)
-            new_out_names.append(new_name)
-        _set_output_names(model, new_out_names)
+        _set_output_names(model, _make_unique_names(out_names))
     return old_out_names
 
 
@@ -562,7 +567,9 @@ def from_keras(model, input_signature=None, opset=None, custom_ops=None, custom_
             # traced function exposes Identity tensors. Their order is stable,
             # so retain the traced output tensors and give them the model's
             # public output names instead of looking them up by symbolic name.
-            tensors_to_rename.update(zip(output_names, model_out_names))
+            # One Keras operation can produce several outputs (for example an
+            # LSTM with return_state=True), so make the names unique.
+            tensors_to_rename.update(zip(output_names, _make_unique_names(model_out_names)))
     elif isinstance(structured_outputs, dict):
         # Other models specify output order using the key order of structured_outputs
         output_names = [reverse_lookup[out] for out in structured_outputs]
