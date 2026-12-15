@@ -71,6 +71,9 @@ If you don't have TensorFlow installed already, install the desired TensorFlow b
 
 ```pip install tensorflow```
 
+If you install tf2onnx into an environment that already has TensorFlow, read
+[TensorFlow version compatibility](#tensorflow-version-compatibility) first.
+
 ### (Optional) Install runtime
 
 If you want to run tests, install a runtime that can run ONNX models. For example:
@@ -84,6 +87,38 @@ ONNX Runtime (available for Linux, Windows, and Mac):
 ### Install from pypi
 
 ```pip install -U tf2onnx```
+
+If TensorFlow is already installed, see [TensorFlow version compatibility](#tensorflow-version-compatibility).
+
+### TensorFlow version compatibility
+
+Name the TensorFlow version you use in the same install command. Installing TensorFlow first and
+`tf2onnx` later can pull an onnx release whose dependencies break your TensorFlow:
+
+```pip install "tensorflow==2.15.*" tf2onnx```
+
+With tf2onnx 1.17.0 or earlier, on TF 2.14-2.17 also pin onnx below 1.19: onnx 1.19.0 declares its
+`ml_dtypes` dependency without a version bound, and `import onnx` then fails. From tf2onnx 1.18.0 on,
+onnx 1.19.0 is skipped and no pin is needed.
+
+| TensorFlow | Install command (tf2onnx 1.17.0) | onnx installed (2026-12-14) |
+|---|---|---|
+| 2.13.x | `pip install "tensorflow==2.13.*" tf2onnx` | 1.17.0 |
+| 2.14.x | `pip install "tensorflow==2.14.*" tf2onnx "onnx<1.19"` | 1.18.0 |
+| 2.15.x | `pip install "tensorflow==2.15.*" tf2onnx "onnx<1.19"` | 1.18.0 |
+| 2.16.x | `pip install "tensorflow==2.16.*" tf2onnx "onnx<1.19"` | 1.18.0 |
+| 2.17.x | `pip install "tensorflow==2.17.*" tf2onnx "onnx<1.19"` | 1.18.0 |
+| 2.18.x | `pip install "tensorflow==2.18.*" tf2onnx` | 1.22.0 |
+| 2.19.x | `pip install "tensorflow==2.19.*" tf2onnx` | 1.22.0 |
+| 2.20.x | `pip install "tensorflow==2.20.*" tf2onnx` | 1.23.2 |
+| 2.21.x | `pip install "tensorflow==2.21.*" tf2onnx` | 1.23.2 |
+| 2.22.x | `pip install "tensorflow==2.22.*" tf2onnx` | 1.23.2 |
+
+Verified on Linux with tf2onnx 1.17.0: Python 3.11 on 2026-10-07 and Python 3.10 on 2026-12-14
+(see issue #2504). The Install Path workflow (`.github/workflows/install_path_ci.yml`) re-checks the
+one-command install for TF 2.13, 2.15, 2.17 and 2.20 every week. The same commands also repair an
+environment broken by installing TensorFlow first, e.g.
+`pip install "tensorflow==2.15.*" "onnx<1.19"`.
 
 ### Install latest from github
 
