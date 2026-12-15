@@ -2135,12 +2135,10 @@ class CTCGreedyDecoder:
                                      op_name_scope=node.name).output[0]
         sparse_idx_compress = ctx.make_node("Compress", [sparse_idx, keep_idx_flat], attr={'axis': 0},
                                             shapes=[[-1, 2]], op_name_scope=node.name).output[0]
-        max_sparse_idx = GraphBuilder(ctx).make_reduce_max({"data": sparse_idx_compress, "axes": [0],
-                                                            "keepdims": False})
-        max_time = GraphBuilder(ctx).make_slice(
-            {"data": max_sparse_idx, "starts": [1], "ends": [2], "axes": [0]})
-        max_time_inc = ctx.make_node("Add", [max_time, const_one]).output[0]
-        sparse_shape = ctx.make_node("Concat", [num_batch_unsq, max_time_inc], attr={'axis': 0}).output[0]
+        decoded_lengths = GraphBuilder(ctx).make_reduce_sum({"data": keep_idx_int, "axes": [1], "keepdims": False})
+        max_decoded_length = GraphBuilder(ctx).make_reduce_max(
+            {"data": decoded_lengths, "axes": [0], "keepdims": True})
+        sparse_shape = ctx.make_node("Concat", [num_batch_unsq, max_decoded_length], attr={'axis': 0}).output[0]
 
         ctx.replace_all_inputs(node.output[0], sparse_idx_compress)
         ctx.replace_all_inputs(node.output[1], idx_compress)
