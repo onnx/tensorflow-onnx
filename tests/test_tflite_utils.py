@@ -71,7 +71,7 @@ class TFListUtilsTests(Tf2OnnxBackendTestBase):
             self.assertEqual(shape, output_shapes[name])
             self.assertEqual(dtype, dtypes[name])
 
-        self.assertTrue(len(onnx_nodes) >= 4)
+        self.assertGreaterEqual(len(onnx_nodes), 4)
 
     @check_tf_min_version("2.0")
     def test_parse_tflite_graph_op_without_outputs(self):
@@ -112,4 +112,4 @@ class TFListUtilsTests(Tf2OnnxBackendTestBase):
                     nodes_without_outputs.append(node)
 
         # The model must exercise the op-without-outputs path for this test to mean anything.
-        self.assertTrue(len(nodes_without_outputs) > 0)
+        self.assertGreater(len(nodes_without_outputs), 0)

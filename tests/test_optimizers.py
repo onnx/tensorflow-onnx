@@ -42,9 +42,9 @@ class OptimizerTests(Tf2OnnxBackendTestBase):
             self.assertEqual(expected_val.dtype, actual_val.dtype)
             self.assertEqual(expected_val.shape, actual_val.shape)
 
-        self.assertTrue(current[op_type] == remaining_op_num,
-                        msg="Expect " + str(remaining_op_num) + " " + op_type + " ops left, but actually " + str(
-                            current[op_type]) + " left")
+        self.assertEqual(current[op_type], remaining_op_num,
+                         msg="Expect " + str(remaining_op_num) + " " + op_type + " ops left, but actually " + str(
+                             current[op_type]) + " left")
         self.assert_shapes_correct(new_graph, allow_missing=False, run_checker=True)
 
         return new_proto
@@ -1867,7 +1867,7 @@ class OptimizerTests(Tf2OnnxBackendTestBase):
 
         trans_cnt = len(group_nodes_by_type(optimized_graph)["Transpose"])
 
-        self.assertTrue(trans_cnt == 1, msg="Expect 1 Transpose ops left, but actually " + str(trans_cnt) + " left")
+        self.assertEqual(trans_cnt, 1, msg="Expect 1 Transpose ops left, but actually " + str(trans_cnt) + " left")
 
     @parameterized.expand([
         ((2, 3, 4, 1), (2, 3, 4, 1), [0, 3, 1, 2]),

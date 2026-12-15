@@ -77,6 +77,30 @@ class ApiTests(Tf2OnnxBackendTestBase):
     def test_keras_api_large(self):
         self._test_keras_api(large_model=True)
 
+    @check_tf_min_version("2.2")
+    @check_opset_min_version(11, "Ragged boolean mask")
+    def test_keras_ragged_tensor_structured_output(self):
+        class RaggedOutputModel(tf.keras.Model):
+            def call(self, x):
+                return {"scores": tf.ragged.boolean_mask(x, x > 0), "dense": x * 2.0}
+
+        model = RaggedOutputModel()
+        x = np.array([[1, -1, 2], [4, 5, 6], [-1, 7, -1], [-1, -1, -1]], dtype=np.float32)
+        expected = model(x)
+        spec = (tf.TensorSpec((None, 3), tf.float32, name="x"),)
+        output_path = os.path.join(self.test_data_directory, "ragged_keras_output.onnx")
+
+        model_proto, _ = tf2onnx.convert.from_keras(
+            model, input_signature=spec, opset=self.config.opset, output_path=output_path
+        )
+        output_names = [n.name for n in model_proto.graph.output]
+        self.assertEqual(output_names, ["dense", "scores", "scores_row_splits"])
+
+        dense, scores, row_splits = self.run_onnxruntime(output_path, {"x": x}, output_names)
+        self.assertAllEqual(expected["dense"], dense)
+        self.assertAllEqual(expected["scores"].flat_values, scores)
+        self.assertAllEqual(expected["scores"].row_splits, row_splits)
+
     @requires_custom_ops()
     @check_tf_min_version("1.15")
     @check_opset_min_version(11, "SparseToDense")
@@ -189,6 +213,33 @@ class ApiTests(Tf2OnnxBackendTestBase):
         res_onnx = self.run_onnxruntime(output_path, {'x': x}, output_names)
         self.assertAllClose(res_tf, res_onnx[0], rtol=1e-5, atol=1e-5)
 
+    @check_tf_min_version("2.2")
+    def test_function_ragged_tensor_structured_output(self):
+        @tf.function
+        def func(splits, values):
+            ragged = tf.RaggedTensor.from_row_splits(values, splits, validate=True)
+            return {"output": ragged}
+
+        output_path = os.path.join(self.test_data_directory, "ragged_structured_output.onnx")
+        splits = np.array([0, 2, 3], dtype=np.int64)
+        values = np.array([[1.0], [2.0], [3.0]], dtype=np.float32)
+        spec = (
+            tf.TensorSpec((None,), tf.int64, name="splits"),
+            tf.TensorSpec((None, 1), tf.float32, name="values"),
+        )
+
+        model_proto, _ = tf2onnx.convert.from_function(
+            func, input_signature=spec, opset=self.config.opset, output_path=output_path
+        )
+        output_names = [n.name for n in model_proto.graph.output]
+
+        self.assertEqual(output_names, ["output", "output_row_splits"])
+        actual_values, actual_splits = self.run_onnxruntime(
+            output_path, {"splits": splits, "values": values}, output_names
+        )
+        self.assertAllEqual(values, actual_values)
+        self.assertAllEqual(splits, actual_splits)
+
     @check_tf_min_version("1.15")
     def _test_graphdef(self):
         def func(x, y):
@@ -227,7 +278,7 @@ class ApiTests(Tf2OnnxBackendTestBase):
                                                         tensors_to_rename=tensors_to_rename)
         output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {"X": x}, output_names)
-        self.assertTrue(output_names[0] == "pred")
+        self.assertEqual(output_names[0], "pred")
         self.assertAllClose([2.1193342], oy[0], rtol=0.1, atol=0.1)
 
     @check_tf_min_version("2.0")
@@ -241,7 +292,7 @@ class ApiTests(Tf2OnnxBackendTestBase):
         actual_output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {"input": x_val}, actual_output_names)
 
-        self.assertTrue(actual_output_names[0] == "output")
+        self.assertEqual(actual_output_names[0], "output")
         exp_result = tf.add(x_val, x_val)
         self.assertAllClose(exp_result, oy[0], rtol=0.1, atol=0.1)
 
@@ -256,8 +307,59 @@ class ApiTests(Tf2OnnxBackendTestBase):
         actual_output_names = [n.name for n in model_proto.graph.output]
         oy = self.run_onnxruntime(output_path, {actual_input_names[0]: x_val}, output_names=None)
 
-        self.assertTrue(actual_output_names[0] == "output")
+        self.assertEqual(actual_output_names[0], "output")
         exp_result = tf.add(x_val, x_val)
+        self.assertAllClose(exp_result, oy[0], rtol=0.1, atol=0.1)
+
+    @check_tf_min_version("2.0")
+    def test_tflite_fully_connected_keep_num_dims_false(self):
+        # https://github.com/onnx/tensorflow-onnx/issues/2522
+        # A FULLY_CONNECTED op with keep_num_dims=False and a rank-3 input
+        # must keep its bias: the reshape inserted for the extra dims used
+        # to drop the bias input, so the converted model computed x @ W
+        # instead of x @ W + b.
+        output_path = os.path.join(self.test_data_directory, "model.onnx")
+
+        rng = np.random.default_rng(0)
+        w = rng.standard_normal((8, 4)).astype(np.float32)
+        b = np.array([10.0, 20.0, 30.0, 40.0], dtype=np.float32)
+
+        class FcModel(tf.Module):
+            @tf.function(input_signature=[tf.TensorSpec([1, 3, 8], tf.float32)])
+            def __call__(self, x):
+                return tf.matmul(tf.reshape(x, [-1, 8]), w) + b
+
+        model = FcModel()
+        tflite_path = os.path.join(self.test_data_directory, "fc.tflite")
+        with open(tflite_path, "wb") as f:
+            f.write(tf.lite.TFLiteConverter.from_concrete_functions(
+                [model.__call__.get_concrete_function()], model).convert())
+
+        model_proto, _ = tf2onnx.convert.from_tflite(tflite_path, output_path=output_path)
+        # The fix is only exercised if the converted graph really takes the
+        # Reshape -> Gemm path: assert the chain exists so the test cannot
+        # pass vacuously on TF versions that lower the model differently
+        # (e.g. without a FULLY_CONNECTED op at all). The MatMul + Add pair
+        # is fused into a single Gemm by the rewrite_gemm rewriter, so the
+        # converted graph never contains a MatMul -> Add chain.
+        node_by_output = {}
+        for node in model_proto.graph.node:
+            for output in node.output:
+                node_by_output[output] = node
+        chain_found = False
+        for node in model_proto.graph.node:
+            if node.op_type != "Gemm":
+                continue
+            reshape = node_by_output.get(node.input[0])
+            if reshape is not None and reshape.op_type == "Reshape":
+                chain_found = True
+        self.assertTrue(chain_found, "expected Reshape -> Gemm chain in converted graph")
+        actual_input_names = [n.name for n in model_proto.graph.input]
+        actual_output_names = [n.name for n in model_proto.graph.output]
+
+        x_val = rng.standard_normal((1, 3, 8)).astype(np.float32)
+        oy = self.run_onnxruntime(output_path, {actual_input_names[0]: x_val}, actual_output_names)
+        exp_result = x_val.reshape(-1, 8) @ w + b
         self.assertAllClose(exp_result, oy[0], rtol=0.1, atol=0.1)
 
 if __name__ == '__main__':
