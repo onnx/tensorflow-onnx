@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/keras_unit_test
+      - uses: $/.github/actions/keras_unit_test
         with:
           tf_version: ${{ matrix.tf_version }}
           python_version: '3.10'
@@ -73,4 +73,4 @@ jobs:
     permissions:
       checks: write
       pull-requests: write
-    uses: ./.github/workflows/publish-test-results.yml
+    uses: $/.github/workflows/publish-test-results.yml

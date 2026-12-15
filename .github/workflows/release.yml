@@ -36,13 +36,16 @@ jobs:
           python-version: '3.11'
 
       - name: Install packaging tools
-        run: python -m pip install build twine
+        run: python -m pip install build check-wheel-contents twine
 
       - name: Build wheel and sdist
         run: python -m build
 
       - name: Check distribution metadata
         run: python -m twine check dist/*
+
+      - name: Check wheel contents
+        run: check-wheel-contents dist/*.whl
 
       - name: Verify distribution version and contents
         run: |
