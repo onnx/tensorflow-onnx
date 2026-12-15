@@ -341,9 +341,25 @@ def tensor_names_from_structed(concrete_func, input_names, output_names):
     flat_structured_inp = tf.nest.flatten(concrete_func.structured_input_signature)
     structured_inputs = [t.name for t in flat_structured_inp if isinstance(t, tf.TensorSpec)]
     tensors_to_rename.update(zip(input_names, structured_inputs))
-    if isinstance(concrete_func.structured_outputs, dict):
-        for k, v in concrete_func.structured_outputs.items():
-            tensors_to_rename[v.name] = k
+    structured_outputs = concrete_func.structured_outputs
+    if isinstance(structured_outputs, dict):
+        for name, output in structured_outputs.items():
+            tensor = output.flat_values if isinstance(output, tf.RaggedTensor) else output
+            tensors_to_rename[tensor.name] = name
+
+        used_names = set(tensors_to_rename.values())
+        for name, output in structured_outputs.items():
+            if not isinstance(output, tf.RaggedTensor):
+                continue
+            base_name = name + "_row_splits"
+            suffix = 0
+            for splits in output.nested_row_splits:
+                splits_name = base_name
+                while splits_name in used_names:
+                    suffix += 1
+                    splits_name = f"{base_name}_{suffix}"
+                tensors_to_rename[splits.name] = splits_name
+                used_names.add(splits_name)
     return tensors_to_rename
 
 
@@ -479,6 +495,10 @@ def from_keras(model, input_signature=None, opset=None, custom_ops=None, custom_
                target=None, large_model=False, output_path=None, optimizers=None):
     """Returns a ONNX model_proto for a tf.keras model.
 
+    Ragged tensors in dictionary outputs use the dictionary key for their flat values.
+    Row splits are appended as separate outputs named ``<key>_row_splits``, with numeric suffixes
+    for additional nesting levels or name collisions.
+
     Args:
         model: the tf.keras model we want to convert
         input_signature: a list or tuple of tf.TensorSpec objects defining the shape/dtype
@@ -524,13 +544,22 @@ def from_keras(model, input_signature=None, opset=None, custom_ops=None, custom_
     tensors_to_rename = tensor_names_from_structed(concrete_func, input_names, output_names)
     reverse_lookup = {v: k for k, v in tensors_to_rename.items()}
 
+    structured_outputs = concrete_func.structured_outputs
     model_out_names = _get_output_names(model)
     if model_out_names:
         # model output_names is an optional field of Keras models indicating output order.
         output_names = [reverse_lookup[out] for out in model_out_names]
-    elif isinstance(concrete_func.structured_outputs, dict):
+    elif isinstance(structured_outputs, dict):
         # Other models specify output order using the key order of structured_outputs
-        output_names = [reverse_lookup[out] for out in concrete_func.structured_outputs.keys()]
+        output_names = [reverse_lookup[out] for out in structured_outputs]
+
+    if isinstance(structured_outputs, dict):
+        output_names.extend(
+            splits.name
+            for output in structured_outputs.values()
+            if isinstance(output, tf.RaggedTensor)
+            for splits in output.nested_row_splits
+        )
 
     if old_out_names is not None:
         _set_output_names(model, old_out_names)
