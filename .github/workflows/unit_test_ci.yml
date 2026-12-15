@@ -51,11 +51,14 @@ jobs:
           # trying to load a minimal opset-N model): ort 1.16.3 -> 19,
           # 1.19.2/1.20.1 -> 21, opset 22 needs ort >= 1.21.0 (1.20.1 still
           # rejects it), so each entry pins a compatible ort. The opset22 lane
-          # is further pinned to the latest ort (1.28.0, also verified
+          # is further pinned to the latest ort (1.32.0, also verified
           # empirically) because ort only gained a LpNormalization(22) kernel
-          # in 1.25.0; RandomNormal/RandomUniform/Multinomial still have no
-          # opset-22 kernel as of 1.28.0, so tests hitting those are skipped
-          # in tests/test_backend.py pending upstream ort support.
+          # in 1.25.0, and ort 1.28.0/1.31.1 fuse a float64 MatMul+Mul into
+          # FusedMatMul with a float alpha, which breaks the float64 Gemm
+          # tests (#2563; fixed in 1.32.0). RandomNormal/RandomUniform/
+          # Multinomial still have no opset-22 kernel as of 1.32.0, so tests
+          # hitting those are skipped in tests/test_backend.py pending
+          # upstream ort support.
           # Opset 19-21 are required (#2530); opset 22 stays advisory
           # (experimental) until ort has those kernels. README.md states the
           # tested opset range; keep it in sync with these entries.
@@ -82,7 +85,7 @@ jobs:
             python_version: '3.11'
             opset_version: '22'
             onnx_version: '1.17.0'
-            ort_version: '1.28.0'
+            ort_version: '1.32.0'
             experimental: true
           # --- newer onnx *package* integration (#2446, #2462) ----------------
           # Detect API/behaviour incompatibilities with recent onnx releases by
