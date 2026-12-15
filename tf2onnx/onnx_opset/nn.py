@@ -2177,17 +2177,28 @@ class ExtractImagePatches:
         # whereas attempting the same here results in an "Invalid input shape" error for the "Conv" node.
         utils.make_sure(0 not in output_shape, "Empty ExtractImagePatches output is unsupported.")
         [_, size_rows, size_cols, _] = sizes
+        batch, height, width, channels = input_shape
+        merged_batch = -1 if -1 in (batch, channels) else batch * channels
+        dynamic = -1 in input_shape or -1 in output_shape
+
+        def shape_const(dims):
+            return ctx.make_const(utils.make_name("new_shape"), np.array(dims, dtype=np.int64)).output[0]
+
+        def gather_dims(shape, indices):
+            return ctx.make_node("Gather", [shape, shape_const(indices)]).output[0]
 
         # Transform input into [N * C, H, W, 1].
+        if dynamic:
+            runtime_input_shape = ctx.make_node("Shape", node.input).output[0]
+            spatial_dims = gather_dims(runtime_input_shape, [1, 2])
+            transformed_shape = ctx.make_node(
+                "Concat", [shape_const([-1]), spatial_dims, shape_const([1])], attr={"axis": 0}).output[0]
+        else:
+            transformed_shape = shape_const([merged_batch, height, width, 1])
         transformed_input = ctx.make_node("Reshape", inputs=[
             ctx.make_node("Transpose", inputs=node.input, attr=dict(perm=[0, 3, 1, 2])).output[0],
-            ctx.make_const(utils.make_name("new_shape"), np.int64([
-                input_shape[0] * input_shape[3],
-                input_shape[1],
-                input_shape[2],
-                1,
-            ])).output[0],
-        ])
+            transformed_shape,
+        ], shapes=[[merged_batch, height, width, 1]])
 
         # Create identity kernel.
         k = size_rows * size_cols
@@ -2207,26 +2218,27 @@ class ExtractImagePatches:
 
         # Construct placeholder convolution node and transform into [N * C, K, ?H, ?W].
         convolution = ctx.make_node("Conv", inputs=[transformed_input.output[0], identity_kernel.output[0]],
-                                    shapes=[[input_shape[0] * input_shape[3], output_shape[1], output_shape[2], k]],
+                                    shapes=[[merged_batch, output_shape[1], output_shape[2], k]],
                                     attr=dict(strides=strides, dilations=rates, padding=padding, data_format="NHWC"),
                                     dtypes=node.output_dtypes)
 
         # Transform into [N, ?H, ?W, C * K].
+        if dynamic:
+            batch_channels = gather_dims(runtime_input_shape, [0, 3])
+            runtime_conv_shape = ctx.make_node("Shape", convolution.output).output[0]
+            output_spatial_dims = gather_dims(runtime_conv_shape, [1, 2])
+            unmerged_shape = ctx.make_node(
+                "Concat", [batch_channels, output_spatial_dims, shape_const([k])], attr={"axis": 0}).output[0]
+            patches_shape = shape_const([0, 0, 0, -1])
+        else:
+            unmerged_shape = shape_const([batch, channels, output_shape[1], output_shape[2], k])
+            patches_shape = shape_const(output_shape)
         output_node = ctx.make_node("Reshape", inputs=[
             ctx.make_node("Transpose", inputs=[
-                ctx.make_node("Reshape", inputs=[
-                    convolution.output[0],
-                    ctx.make_const(utils.make_name("new_shape"), np.array([
-                        input_shape[0],
-                        input_shape[3],
-                        output_shape[1],
-                        output_shape[2],
-                        k,
-                    ], dtype=np.int64)).output[0],
-                ]).output[0],
+                ctx.make_node("Reshape", [convolution.output[0], unmerged_shape]).output[0],
             ], attr=dict(perm=[0, 2, 3, 4, 1])).output[0],
-            ctx.make_const(utils.make_name("new_shape"), np.array(output_shape, dtype=np.int64)).output[0],
-        ])
+            patches_shape,
+        ], shapes=[output_shape])
 
         # Replace original node.
         ctx.replace_all_inputs(node.output[0], output_node.output[0])
