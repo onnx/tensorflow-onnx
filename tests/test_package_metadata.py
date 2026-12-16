@@ -18,7 +18,8 @@ from packaging.utils import canonicalize_name
 TF2ONNX_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tf2onnx")
 
 # Imported by tf2onnx but intentionally not declared: users install these themselves.
-OPTIONAL_MODULES = {"tensorflow", "keras", "tensorflow_text"}
+# onnxruntime is only used, when installed, to warn about opsets it cannot load (#2531).
+OPTIONAL_MODULES = {"tensorflow", "keras", "tensorflow_text", "onnxruntime"}
 # Imported directly but provided by a declared dependency.
 TRANSITIVE_MODULES = {
     "google": "onnx",  # google.protobuf
@@ -26,7 +27,7 @@ TRANSITIVE_MODULES = {
 }
 
 
-def _declared_requirements():
+def _declared_requirements(**environment):
     try:
         requires = metadata.requires("tf2onnx") or []
     except metadata.PackageNotFoundError as e:
@@ -34,7 +35,7 @@ def _declared_requirements():
     reqs = {}
     for line in requires:
         req = Requirement(line)
-        if req.marker is not None and not req.marker.evaluate({"extra": ""}):
+        if req.marker is not None and not req.marker.evaluate({"extra": "", **environment}):
             continue
         reqs[canonicalize_name(req.name)] = req
     return reqs
@@ -53,6 +54,9 @@ def _imported_top_level_modules():
                 if isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    # The tarfile fallback has a dedicated dependency-marker test below.
+                    if node.module == "backports" and all(alias.name == "tarfile" for alias in node.names):
+                        continue
                     names = [node.module]
                 else:
                     continue
@@ -79,6 +83,20 @@ class PackageMetadataTests(unittest.TestCase):
         # The floor and newer releases must stay installable.
         for version in ["1.14.0", "1.16.1", "1.18.0", "1.19.1", "1.23.2"]:
             self.assertIn(version, spec, version)
+
+    def test_tarfile_backport_requirement(self):
+        for version, required in [
+            ("3.10.11", True),
+            ("3.10.12", False),
+            ("3.11.3", True),
+            ("3.11.4", False),
+            ("3.12.0", False),
+        ]:
+            with self.subTest(version=version):
+                declared = _declared_requirements(
+                    python_version=version.rsplit(".", 1)[0], python_full_version=version
+                )
+                self.assertEqual(canonicalize_name("backports.tarfile") in declared, required)
 
     def test_imported_modules_are_declared(self):
         declared = _declared_requirements()
