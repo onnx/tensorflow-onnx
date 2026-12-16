@@ -4,4 +4,5 @@
 #
 # Pinned lint tools used by .github/workflows/lint.yml.
 # Dependabot keeps this file up to date.
+pytest==9.2.0
 ruff==0.17.6
