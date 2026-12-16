@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import shutil
+import tarfile
 import tempfile
 import types
 import zipfile
@@ -25,6 +26,9 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from . import constants
+
+if not hasattr(tarfile, "data_filter"):
+    from backports import tarfile
 
 logger = logging.getLogger(__file__)
 
@@ -588,6 +592,19 @@ def get_max_value(np_dtype):
 
 def get_min_value(np_dtype):
     return np.iinfo(np_dtype).min
+
+
+def extract_model_tar(path, destination):
+    """Extract model files and directories into the cache."""
+    with tarfile.open(path) as archive:
+        # A cache hit can depend on the presence of just one file or directory.
+        # Check all members before an invalid entry can leave a partial model.
+        members = archive.getmembers()
+        for member in members:
+            if not (member.isfile() or member.isdir()):
+                raise tarfile.FilterError(f"Unsupported model archive entry: {member.name!r}")
+            tarfile.data_filter(member, destination)
+        archive.extractall(destination, members=members, filter="data")
 
 
 def get_url(url, path, max_retries=5):
