@@ -18,7 +18,8 @@ from packaging.utils import canonicalize_name
 TF2ONNX_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tf2onnx")
 
 # Imported by tf2onnx but intentionally not declared: users install these themselves.
-OPTIONAL_MODULES = {"tensorflow", "keras", "tensorflow_text"}
+# onnxruntime is only used, when installed, to warn about opsets it cannot load (#2531).
+OPTIONAL_MODULES = {"tensorflow", "keras", "tensorflow_text", "onnxruntime"}
 # Imported directly but provided by a declared dependency.
 TRANSITIVE_MODULES = {
     "google": "onnx",  # google.protobuf
