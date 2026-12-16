@@ -37,9 +37,16 @@ def _get_output_names(model):
     """Get output names from a Keras model, compatible with old and new Keras."""
     if hasattr(model, 'output_names'):
         return model.output_names
-    # Keras in TF 2.12+ removed output_names; derive from output layers
+    # Keras 3 removed output_names. Prefer the operation that produced each
+    # symbolic output: the tensor name itself is only an internal keras_tensor_N
+    # identifier and does not match the traced concrete function.
     try:
-        return [output.name.split('/')[0] for output in model.outputs]
+        names = []
+        for output in model.outputs:
+            history = getattr(output, '_keras_history', None)
+            operation = getattr(history, 'operation', None)
+            names.append(getattr(operation, 'name', None) or output.name.split('/')[0])
+        return names
     except (AttributeError, IndexError):
         return None
 
@@ -341,10 +348,41 @@ def tensor_names_from_structed(concrete_func, input_names, output_names):
     flat_structured_inp = tf.nest.flatten(concrete_func.structured_input_signature)
     structured_inputs = [t.name for t in flat_structured_inp if isinstance(t, tf.TensorSpec)]
     tensors_to_rename.update(zip(input_names, structured_inputs))
-    if isinstance(concrete_func.structured_outputs, dict):
-        for k, v in concrete_func.structured_outputs.items():
-            tensors_to_rename[v.name] = k
+    structured_outputs = concrete_func.structured_outputs
+    if isinstance(structured_outputs, dict):
+        for name, output in structured_outputs.items():
+            tensor = output.flat_values if isinstance(output, tf.RaggedTensor) else output
+            tensors_to_rename[tensor.name] = name
+
+        used_names = set(tensors_to_rename.values())
+        for name, output in structured_outputs.items():
+            if not isinstance(output, tf.RaggedTensor):
+                continue
+            base_name = name + "_row_splits"
+            suffix = 0
+            for splits in output.nested_row_splits:
+                splits_name = base_name
+                while splits_name in used_names:
+                    suffix += 1
+                    splits_name = f"{base_name}_{suffix}"
+                tensors_to_rename[splits.name] = splits_name
+                used_names.add(splits_name)
     return tensors_to_rename
+
+
+def _make_unique_names(names):
+    """Add _1, _2, ... to repeated names so that every name is unique."""
+    used_names = set()
+    new_names = []
+    for name in names:
+        new_name = name
+        i = 0
+        while new_name in used_names:
+            i += 1
+            new_name = name + "_" + str(i)
+        used_names.add(new_name)
+        new_names.append(new_name)
+    return new_names
 
 
 def _rename_duplicate_keras_model_names(model):
@@ -359,17 +397,7 @@ def _rename_duplicate_keras_model_names(model):
         # In very rare cases, keras has a bug where it will give multiple outputs the same name
         # We must edit the model or the TF trace will fail
         old_out_names = out_names
-        used_names = set()
-        new_out_names = []
-        for name in out_names:
-            new_name = name
-            i = 0
-            while new_name in used_names:
-                i += 1
-                new_name = name + "_" + str(i)
-            used_names.add(new_name)
-            new_out_names.append(new_name)
-        _set_output_names(model, new_out_names)
+        _set_output_names(model, _make_unique_names(out_names))
     return old_out_names
 
 
@@ -479,6 +507,10 @@ def from_keras(model, input_signature=None, opset=None, custom_ops=None, custom_
                target=None, large_model=False, output_path=None, optimizers=None):
     """Returns a ONNX model_proto for a tf.keras model.
 
+    Ragged tensors in dictionary outputs use the dictionary key for their flat values.
+    Row splits are appended as separate outputs named ``<key>_row_splits``, with numeric suffixes
+    for additional nesting levels or name collisions.
+
     Args:
         model: the tf.keras model we want to convert
         input_signature: a list or tuple of tf.TensorSpec objects defining the shape/dtype
@@ -524,13 +556,31 @@ def from_keras(model, input_signature=None, opset=None, custom_ops=None, custom_
     tensors_to_rename = tensor_names_from_structed(concrete_func, input_names, output_names)
     reverse_lookup = {v: k for k, v in tensors_to_rename.items()}
 
+    structured_outputs = concrete_func.structured_outputs
     model_out_names = _get_output_names(model)
     if model_out_names:
         # model output_names is an optional field of Keras models indicating output order.
-        output_names = [reverse_lookup[out] for out in model_out_names]
-    elif isinstance(concrete_func.structured_outputs, dict):
+        if all(out in reverse_lookup for out in model_out_names):
+            output_names = [reverse_lookup[out] for out in model_out_names]
+        elif len(model_out_names) == len(output_names):
+            # Keras 3 returns symbolic keras_tensor_N model outputs while the
+            # traced function exposes Identity tensors. Their order is stable,
+            # so retain the traced output tensors and give them the model's
+            # public output names instead of looking them up by symbolic name.
+            # One Keras operation can produce several outputs (for example an
+            # LSTM with return_state=True), so make the names unique.
+            tensors_to_rename.update(zip(output_names, _make_unique_names(model_out_names)))
+    elif isinstance(structured_outputs, dict):
         # Other models specify output order using the key order of structured_outputs
-        output_names = [reverse_lookup[out] for out in concrete_func.structured_outputs.keys()]
+        output_names = [reverse_lookup[out] for out in structured_outputs]
+
+    if isinstance(structured_outputs, dict):
+        output_names.extend(
+            splits.name
+            for output in structured_outputs.values()
+            if isinstance(output, tf.RaggedTensor)
+            for splits in output.nested_row_splits
+        )
 
     if old_out_names is not None:
         _set_output_names(model, old_out_names)
