@@ -4913,6 +4913,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(x_, name=_TFOUTPUT)
         self._test_gemm_broadcast_not_fused(func, [1, 3, 2])
 
+    @check_onnxruntime_min_version("1.20.0", "K=0 float64 MatMul can return NaNs (microsoft/onnxruntime#21525)")
     def test_gemm_pattern3_double_empty_inner_dim(self):
         # onnxruntime's Gemm kernel requires K > 0, so keep MatMul + Add.
         x_val1 = np.random.rand(2, 0).astype("float64")
@@ -4925,6 +4926,7 @@ class BackendTests(Tf2OnnxBackendTestBase):
                             graph_validator=lambda g: check_op_count(g, "Gemm", 0, disabled=False))
 
     @check_tf_min_version("1.15")
+    @check_onnxruntime_min_version("1.20.0", "K=0 float64 MatMul can return NaNs (microsoft/onnxruntime#21525)")
     def test_gemm_pattern3_double_unknown_inner_dim(self):
         # K is unknown, so it can be 0 at runtime: keep MatMul + Add.
         x_val1 = np.random.rand(2, 0).astype("float64")
