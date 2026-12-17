@@ -37,6 +37,6 @@ jobs:
 
       - name: Verify generated support status
         run: |
-          python -m unittest tools/test_gen_doc.py
+          python -m pytest -o addopts="" tools/test_gen_doc.py
           python tools/gen_doc.py "$RUNNER_TEMP/support_status.md"
           diff -u support_status.md "$RUNNER_TEMP/support_status.md"

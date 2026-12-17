@@ -12,7 +12,6 @@ import random
 import re
 import shutil
 import sys
-import tarfile
 import tempfile
 import time
 import zipfile
@@ -267,9 +266,7 @@ class Test(object):
         model_path = os.path.join(dir_name, self.local)
         if not os.path.exists(model_path) or self.local == ".":
             if ftype == 'tgz':
-                tar = tarfile.open(fpath)
-                tar.extractall(dir_name)
-                tar.close()
+                utils.extract_model_tar(fpath, dir_name)
             elif ftype == 'zip':
                 zip_ref = zipfile.ZipFile(fpath, 'r')
                 zip_ref.extractall(dir_name)
