@@ -48,12 +48,12 @@ The common issues we run into we try to document here [Troubleshooting Guide](Tr
 
 ### ONNX
 
-tf2onnx will use the ONNX version installed on your system and installs the latest ONNX version if none is found.
+tf2onnx 1.18.0 requires ONNX 1.14.0 or later and excludes ONNX 1.19.0. See [TensorFlow version compatibility](#tensorflow-version-compatibility) for installation commands.
 
 CI tests ONNX opset-15 and opset-18 on Linux and Windows and opset-19 to opset-21 on Linux on every pull request, and opset-22 on Linux as an advisory job (onnxruntime has no opset-22 kernel yet for a few ops). opset-6 to opset-14, opset-16 and opset-17 should work but we don't test them.
 By default we use ```opset-15``` for the resulting ONNX graph.
 
-If you want the graph to be generated with a specific opset, use ```--opset``` in the command line, for example ```--opset 15```.
+If you want the graph to be generated with a specific opset, use ```--opset``` in the command line, for example ```--opset 15```. Starting with tf2onnx 1.18.0, the converter warns if the installed ONNX Runtime cannot load the requested opset.
 
 ### TensorFlow
 
@@ -92,33 +92,36 @@ If TensorFlow is already installed, see [TensorFlow version compatibility](#tens
 
 ### TensorFlow version compatibility
 
-Name the TensorFlow version you use in the same install command. Installing TensorFlow first and
-`tf2onnx` later can pull an onnx release whose dependencies break your TensorFlow:
+Install TensorFlow and tf2onnx in the same command so pip can choose compatible dependencies.
+To upgrade an existing environment, specify your TensorFlow version as well. For example, for TensorFlow 2.15 run
 
-```pip install "tensorflow==2.15.*" tf2onnx```
+```sh
+python -m pip install "tensorflow==2.15.*" "tf2onnx==1.18.0"
+python -m pip check
+```
 
-With tf2onnx 1.17.0 or earlier, on TF 2.14-2.17 also pin onnx below 1.19: onnx 1.19.0 declares its
-`ml_dtypes` dependency without a version bound, and `import onnx` then fails. From tf2onnx 1.18.0 on,
-onnx 1.19.0 is skipped and no pin is needed.
+tf2onnx 1.18.0 excludes ONNX 1.19.0, which can fail to import with the `ml_dtypes` versions used by
+TensorFlow 2.14–2.17. If you stay on tf2onnx 1.17.0 or earlier with those TensorFlow versions,
+add `"onnx<1.19"` to the install command.
 
-| TensorFlow | Install command (tf2onnx 1.17.0) | onnx installed (2026-12-14) |
+| TensorFlow | Install command | ONNX resolved |
 |---|---|---|
-| 2.13.x | `pip install "tensorflow==2.13.*" tf2onnx` | 1.17.0 |
-| 2.14.x | `pip install "tensorflow==2.14.*" tf2onnx "onnx<1.19"` | 1.18.0 |
-| 2.15.x | `pip install "tensorflow==2.15.*" tf2onnx "onnx<1.19"` | 1.18.0 |
-| 2.16.x | `pip install "tensorflow==2.16.*" tf2onnx "onnx<1.19"` | 1.18.0 |
-| 2.17.x | `pip install "tensorflow==2.17.*" tf2onnx "onnx<1.19"` | 1.18.0 |
-| 2.18.x | `pip install "tensorflow==2.18.*" tf2onnx` | 1.22.0 |
-| 2.19.x | `pip install "tensorflow==2.19.*" tf2onnx` | 1.22.0 |
-| 2.20.x | `pip install "tensorflow==2.20.*" tf2onnx` | 1.23.2 |
-| 2.21.x | `pip install "tensorflow==2.21.*" tf2onnx` | 1.23.2 |
-| 2.22.x | `pip install "tensorflow==2.22.*" tf2onnx` | 1.23.2 |
+| 2.13.x | `pip install "tensorflow==2.13.*" "tf2onnx==1.18.0"` | 1.17.0 |
+| 2.14.x | `pip install "tensorflow==2.14.*" "tf2onnx==1.18.0"` | 1.18.0 |
+| 2.15.x | `pip install "tensorflow==2.15.*" "tf2onnx==1.18.0"` | 1.18.0 |
+| 2.16.x | `pip install "tensorflow==2.16.*" "tf2onnx==1.18.0"` | 1.18.0 |
+| 2.17.x | `pip install "tensorflow==2.17.*" "tf2onnx==1.18.0"` | 1.18.0 |
+| 2.18.x | `pip install "tensorflow==2.18.*" "tf2onnx==1.18.0"` | 1.22.0 |
+| 2.19.x | `pip install "tensorflow==2.19.*" "tf2onnx==1.18.0"` | 1.22.0 |
+| 2.20.x | `pip install "tensorflow==2.20.*" "tf2onnx==1.18.0"` | 1.24.0 |
+| 2.21.x | `pip install "tensorflow==2.21.*" "tf2onnx==1.18.0"` | 1.24.0 |
+| 2.22.x | `pip install "tensorflow==2.22.*" "tf2onnx==1.18.0"` | 1.24.0 |
 
-Verified on Linux with tf2onnx 1.17.0: Python 3.11 on 2026-10-07 and Python 3.10 on 2026-12-14
-(see issue #2504). The Install Path workflow (`.github/workflows/install_path_ci.yml`) re-checks the
-one-command install for TF 2.13, 2.15, 2.17 and 2.20 every week. The same commands also repair an
-environment broken by installing TensorFlow first, e.g.
-`pip install "tensorflow==2.15.*" "onnx<1.19"`.
+These are dependency resolution results from `uv pip compile` for Linux x86-64 and Python 3.11
+on 2026-12-24. The selected versions can change with the platform, Python version or TensorFlow
+patch release. For example, TensorFlow 2.18.0 and 2.18.1 have different `ml_dtypes` requirements.
+The [Install Path workflow](.github/workflows/install_path_ci.yml) checks installation, imports
+and a small conversion weekly for TensorFlow 2.13, 2.15, 2.17 and 2.20.
 
 ### Install latest from github
 
@@ -134,7 +137,7 @@ Once dependencies are installed, from the tensorflow-onnx folder call:
 python -m pip install -e .
 ```
 
-tensorflow-onnx requires onnx-1.14 or better and will install/upgrade onnx if needed.
+pip installs the ONNX dependency declared in [pyproject.toml](pyproject.toml).
 
 To create a wheel and source distribution:
 
