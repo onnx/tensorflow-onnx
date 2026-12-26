@@ -17,7 +17,7 @@ from numpy.testing import assert_almost_equal
 from packaging.version import Version
 from tensorflow.python.ops import lookup_ops
 
-from tf2onnx import constants, utils
+from tf2onnx import constants, convert, utils
 from tf2onnx.graph_matcher import GraphMatcher, OpTypePattern
 from tf2onnx.onnx_opset.signal import make_dft_constant
 from tf2onnx.tf_loader import is_tf2, tf_placeholder, tf_placeholder_with_default
@@ -1593,6 +1593,27 @@ class BackendTests(Tf2OnnxBackendTestBase):
             x_ = tf.reshape(x, shape)
             return tf.identity(x_, name=_TFOUTPUT)
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: shape_val}, check_shape=True)
+
+    @check_tf_min_version("2.0")
+    @check_opset_min_version(10, "Slice")
+    def test_reshape_after_dynamic_dense(self):
+        signature = [tf.TensorSpec([None, None, 8], tf.float32, name=_TFINPUT)]
+        dense = tf.keras.layers.Dense(8, kernel_initializer=tf.keras.initializers.GlorotUniform(seed=0))
+
+        @tf.function(input_signature=signature)
+        def func(x):
+            x = dense(x)
+            shape = tf.shape(x)
+            return tf.reshape(x, [shape[0], shape[1], 2, 4])
+
+        model, _ = convert.from_function(func, input_signature=signature, opset=self.config.opset)
+        model_bytes = model.SerializeToString()
+        rng = np.random.default_rng(0)
+        for shape in ((2, 5, 8), (3, 2, 8), (1, 1, 8)):
+            with self.subTest(shape=shape):
+                x = rng.random(shape, dtype=np.float32)
+                actual, = self.run_onnxruntime(model_bytes, {_TFINPUT: x}, [model.graph.output[0].name])
+                self.assertAllClose(func(x).numpy(), actual, rtol=1e-5, atol=1e-5)
 
     @check_onnxruntime_incompatibility("Relu")
     def test_relu(self):
