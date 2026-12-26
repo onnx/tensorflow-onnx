@@ -17,7 +17,7 @@ from numpy.testing import assert_almost_equal
 from packaging.version import Version
 from tensorflow.python.ops import lookup_ops
 
-from tf2onnx import constants, utils
+from tf2onnx import constants, convert, utils
 from tf2onnx.graph_matcher import GraphMatcher, OpTypePattern
 from tf2onnx.onnx_opset.signal import make_dft_constant
 from tf2onnx.tf_loader import is_tf2, tf_placeholder, tf_placeholder_with_default
@@ -6369,6 +6369,24 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(op_, name=_TFOUTPUT)
         with self.assertRaises(ValueError):
             self._run_test_case(func3, [_OUTPUT], {_INPUT: x_val})
+
+    @check_tf_min_version("2.0")
+    @check_opset_min_version(10, "Slice")
+    def test_rfft_dynamic_magnitude(self):
+        signature = [tf.TensorSpec([None, None, 16], tf.float32, name=_TFINPUT)]
+
+        @tf.function(input_signature=signature)
+        def magnitude(frames):
+            return tf.abs(tf.signal.rfft(frames, [16]))
+
+        model, _ = convert.from_function(magnitude, input_signature=signature, opset=self.config.opset)
+        model_bytes = model.SerializeToString()
+        rng = np.random.default_rng(0)
+        for shape in ((1, 2, 16), (3, 5, 16)):
+            with self.subTest(shape=shape):
+                frames = rng.standard_normal(shape, dtype=np.float32)
+                actual, = self.run_onnxruntime(model_bytes, {_TFINPUT: frames}, [model.graph.output[0].name])
+                self.assertAllClose(magnitude(frames).numpy(), actual, rtol=1e-5, atol=1e-5)
 
     @check_tf_min_version("1.14")
     @skip_tf_versions("2.4", "Fails to run on TF 2.4.x")
