@@ -17,7 +17,7 @@ from numpy.testing import assert_almost_equal
 from packaging.version import Version
 from tensorflow.python.ops import lookup_ops
 
-from tf2onnx import constants, utils
+from tf2onnx import constants, convert, utils
 from tf2onnx.graph_matcher import GraphMatcher, OpTypePattern
 from tf2onnx.onnx_opset.signal import make_dft_constant
 from tf2onnx.tf_loader import is_tf2, tf_placeholder, tf_placeholder_with_default
@@ -6680,6 +6680,28 @@ class BackendTests(Tf2OnnxBackendTestBase):
 
                 x_val = make_xval(x_shape)
                 self._run_test_case(func, [_OUTPUT], {_INPUT: x_val})
+
+    @check_tf_min_version("2.0")
+    @check_opset_min_version(9, "EyeLike and ConstantOfShape")
+    def test_extract_image_patches_dynamic_batch(self):
+        for shape in ([None, 5, 6, 2], [None, None, None, None]):
+            with self.subTest(shape=shape):
+                signature = [tf.TensorSpec(shape, tf.float32, name=_TFINPUT)]
+
+                @tf.function(input_signature=signature)
+                def func(x):
+                    return extract_image_patches(x, sizes=[1, 2, 2, 1], strides=[1, 2, 1, 1],
+                                                 rates=[1, 1, 1, 1], padding="SAME")
+
+                model, _ = convert.from_function(func, input_signature=signature, opset=self.config.opset)
+                model_bytes = model.SerializeToString()
+                self.assertTrue(model.graph.input[0].type.tensor_type.shape.dim[0].dim_param)
+                self.assertTrue(model.graph.output[0].type.tensor_type.shape.dim[0].dim_param)
+                other_shape = (3, 5, 6, 2) if shape[1] is not None else (3, 7, 4, 3)
+                for input_shape in ((1, 5, 6, 2), other_shape):
+                    x = make_xval(input_shape)
+                    actual, = self.run_onnxruntime(model_bytes, {_TFINPUT: x}, [model.graph.output[0].name])
+                    self.assertAllEqual(func(x).numpy(), actual)
 
 if __name__ == '__main__':
     unittest_main()
