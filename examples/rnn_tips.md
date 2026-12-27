@@ -5,7 +5,7 @@ Tips to convert TensorFlow RNN models.
 
 # Status
 
-Supported and tested RNN classes and APIs: LSTMCell, BasicLSTMCell, GRUCell, GRUBlockCell, MultiRNNCell, and user defined RNN cells inheriting from rnn_cell_impl.RNNCell, used along with DropoutWrapper, BahdanauAttention, AttentionWrapper. Check [here](tests/test_custom_rnncell.py) for well tested cases.
+Supported and tested RNN classes and APIs: LSTMCell, BasicLSTMCell, GRUCell, GRUBlockCell, MultiRNNCell, and user defined RNN cells inheriting from rnn_cell_impl.RNNCell, used along with DropoutWrapper, BahdanauAttention, AttentionWrapper. Check [here](../tests/test_custom_rnncell.py) for well tested cases.
 
 For other advanced RNN cells, it is supposed to good to convert as well, but there is no comprehensive testing against them.
 
@@ -25,9 +25,9 @@ Besides BasicLSTMCell/LSTMCell/GRUCell/GRUBlockCell conversion, all other conver
 
 ## Samples
 
-There are a few tests case of [LSTMCell, BasicLSTMCell](tests/test_lstm.py), [GRUCell](tests/test_gru.py), [GRUBlockCell](tests/test_grublock.py) for your reference.
+There are a few tests case of [LSTMCell, BasicLSTMCell](../tests/test_lstm.py), [GRUCell](../tests/test_gru.py), [GRUBlockCell](../tests/test_grublock.py) for your reference.
 
-For other advanced RNN cells, check [here](tests/test_custom_rnncell.py).
+For other advanced RNN cells, check [here](../tests/test_custom_rnncell.py).
 
 # Verify Correctness
 
