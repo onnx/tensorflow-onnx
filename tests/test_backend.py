@@ -4805,6 +4805,22 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return r1, r2, r3, r4
         self._run_test_case(func, [_OUTPUT, _OUTPUT1, _OUTPUT2, _OUTPUT3], {_INPUT: x_val, _INPUT1: s_val})
 
+    @check_opset_min_version(11, "Range")
+    def test_ctc_greedy_decoder_all_valid_steps_blank(self):
+        x_val = np.zeros((4, 2, 3), dtype=np.float32)
+        x_val[:, :, 2] = 1
+        x_val[3, 0, 0] = 1.1
+        s_val = np.array([1, 4], np.int32)
+
+        def func(x, s):
+            [decoded], logits = tf.nn.ctc_greedy_decoder(x, s)
+            return (tf.identity(decoded.indices, name=_TFOUTPUT),
+                    tf.identity(decoded.values, name=_TFOUTPUT1),
+                    tf.identity(decoded.dense_shape, name=_TFOUTPUT2),
+                    tf.identity(logits, name=_TFOUTPUT3))
+
+        self._run_test_case(func, [_OUTPUT, _OUTPUT1, _OUTPUT2, _OUTPUT3], {_INPUT: x_val, _INPUT1: s_val})
+
     # test for gemm pattern0: alpha*A*B + beta*C
     def test_gemm_pattern0(self):
         max_number = 10
