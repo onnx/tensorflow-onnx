@@ -1448,8 +1448,8 @@ class Resize:
             mode = "linear"
         elif node.type == "ResizeBicubic":
             mode = "cubic"
-            cubic_coeff_a = -0.5
-            exclude_outside = True
+            half_pixel = node.get_attr_value("half_pixel_centers")
+            cubic_coeff_a, exclude_outside = (-0.5, True) if half_pixel else (-0.75, False)
         else:
             mode = "nearest"
         roi = ctx.make_const(utils.make_name("roi"), np.array([]).astype(np.float32))
