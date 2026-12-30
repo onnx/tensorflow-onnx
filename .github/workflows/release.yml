@@ -8,8 +8,8 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
+  release:
+    types: [published]
   pull_request:
     branches:
       - main
@@ -57,7 +57,7 @@ jobs:
 
           expected_version = pathlib.Path("VERSION_NUMBER").read_text(encoding="utf-8").strip()
 
-          # On a tag push, the tag must name the version being built. Otherwise a tag on a
+          # When building a tag, it must name the version being built. Otherwise a tag on a
           # commit whose VERSION_NUMBER was not bumped would publish the old version.
           ref = os.environ.get("GITHUB_REF", "")
           if ref.startswith("refs/tags/"):
@@ -97,7 +97,7 @@ jobs:
     name: Publish to PyPI
     needs: build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')
     environment: pypi
     permissions:
       contents: read
