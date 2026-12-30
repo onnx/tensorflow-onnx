@@ -190,6 +190,7 @@ See the [README](README.md#supported-versions) for the versions exercised by CI.
 | RandomUniformInt | 1–21 |
 | RandomUniformLike | 1–21 |
 | Range | 7–21 |
+| Rank | 1–21 |
 | RealDiv | 1–21 |
 | Reciprocal | 1–21 |
 | Relu | 1–21 |
