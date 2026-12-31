@@ -784,6 +784,32 @@ class BackendTests(Tf2OnnxBackendTestBase):
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, rtol=1e-05,
                             process_args={"outputs_as_nchw": [_OUTPUT]})
 
+    @check_tf_min_version("2.0")
+    def test_rank5_inputs_outputs_as_nchw_args(self):
+        x = make_xval([1, 2, 3, 4, 5])
+        signature = [tf.TensorSpec(x.shape, tf.float32, name=_TFINPUT)]
+
+        @tf.function(input_signature=signature)
+        def func(volume):
+            return volume + tf.constant([1., 2., 3., 4., 5.])
+
+        output_name = func.get_concrete_function().outputs[0].name
+        expected = func(x).numpy()
+        perm = (0, 4, 1, 2, 3)
+        for transpose_input, transpose_output in [(True, False), (False, True), (True, True)]:
+            with self.subTest(transpose_input=transpose_input, transpose_output=transpose_output):
+                model, _ = convert.from_function(
+                    func, input_signature=signature, opset=self.config.opset,
+                    inputs_as_nchw=[_INPUT] if transpose_input else None,
+                    outputs_as_nchw=[output_name] if transpose_output else None)
+                onnx_input, onnx_output = model.graph.input[0], model.graph.output[0]
+                feed = x.transpose(perm) if transpose_input else x
+                result = expected.transpose(perm) if transpose_output else expected
+                self.assertEqual(tuple(d.dim_value for d in onnx_input.type.tensor_type.shape.dim), feed.shape)
+                self.assertEqual(tuple(d.dim_value for d in onnx_output.type.tensor_type.shape.dim), result.shape)
+                actual, = self.run_onnxruntime(model.SerializeToString(), {onnx_input.name: feed}, [onnx_output.name])
+                self.assertAllClose(result, actual)
+
     @skip_tflite("TFlite adds ops that obscure pattern")
     @check_tf_min_version("1.15")
     def test_conv1d_dilations_rewriter(self):

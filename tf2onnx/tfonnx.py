@@ -306,23 +306,31 @@ def tensorflow_onnx_mapping(g, ops_mapping, initialized_tables=None, is_tflite=F
     return mapped_op, unmapped_op, exceptions
 
 
+_CHANNELS_FIRST_PERMS = {
+    4: (constants.NHWC_TO_NCHW, constants.NCHW_TO_NHWC),
+    5: (constants.NDHWC_TO_NCDHW, constants.NCDHW_TO_NDHWC),
+}
+
+
 def transpose_inputs(ctx, inputs_as_nchw):
-    """Insert a transpose from NHWC to NCHW on model input on users request."""
+    """Expose requested model inputs in channels-first order."""
     ops = []
     for node in ctx.get_nodes():
         for idx, output_name in enumerate(node.output):
             if output_name in inputs_as_nchw:
                 shape = ctx.get_shape(output_name)
-                if len(shape) != len(constants.NCHW_TO_NHWC):
-                    logger.warning("transpose_input for %s: shape must be rank 4, ignored" % output_name)
+                perms = _CHANNELS_FIRST_PERMS.get(len(shape))
+                if perms is None:
+                    logger.warning("transpose_input for %s: shape must be rank 4 or 5, ignored" % output_name)
                     ops.append(node)
                     continue
+                to_channels_first, to_channels_last = perms
                 # insert transpose
                 op_name = utils.make_name(node.name)
                 transpose = ctx.insert_new_node_on_output("Transpose", output_name, name=op_name)
-                transpose.set_attr("perm", constants.NCHW_TO_NHWC)
+                transpose.set_attr("perm", to_channels_last)
                 ctx.copy_shape(output_name, transpose.output[0])
-                ctx.set_shape(output_name, np.array(shape)[constants.NHWC_TO_NCHW])
+                ctx.set_shape(output_name, np.array(shape)[to_channels_first])
                 ops.append(transpose)
                 ops.append(node)
                 continue
@@ -330,23 +338,26 @@ def transpose_inputs(ctx, inputs_as_nchw):
     ctx.reset_nodes(ops)
 
 def transpose_outputs(ctx, outputs_as_nchw):
-    """Insert a transpose from NHWC to NCHW on model output on users request."""
+    """Expose requested model outputs in channels-first order."""
     ops = []
     for node in ctx.get_nodes():
         for output_name in node.output:
             if output_name in outputs_as_nchw:
                 shape = ctx.get_shape(output_name)
-                if len(shape) != len(constants.NHWC_TO_NCHW):
-                    logger.warning("transpose_output for %s: shape must be rank 4, ignored" % output_name)
+                perms = _CHANNELS_FIRST_PERMS.get(len(shape))
+                if perms is None:
+                    logger.warning("transpose_output for %s: shape must be rank 4 or 5, ignored" % output_name)
                     ops.append(node)
                     continue
+                to_channels_first, _ = perms
                 # insert transpose
                 op_name = utils.make_name(node.name)
                 transpose = ctx.insert_new_node_on_output("Transpose", node.input[0], name=op_name)
-                transpose.set_attr("perm", constants.NHWC_TO_NCHW)
+                transpose.set_attr("perm", to_channels_first)
                 ctx.copy_shape(node.output[0], transpose.output[0])
-                ctx.set_shape(transpose.output[0], np.array(shape)[constants.NHWC_TO_NCHW])
-                ctx.set_shape(output_name, np.array(shape)[constants.NHWC_TO_NCHW])
+                channels_first_shape = np.array(shape)[to_channels_first]
+                ctx.set_shape(transpose.output[0], channels_first_shape)
+                ctx.set_shape(output_name, channels_first_shape)
                 ops.append(transpose)
                 ops.append(node)
                 continue
