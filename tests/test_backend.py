@@ -3526,6 +3526,14 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(y, name=_TFOUTPUT)
         _ = self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: new_size_val}, rtol=1e-6, atol=1e-5)
 
+    @check_opset_min_version(11, "resize bicubic")
+    def test_resize_bicubic_legacy(self):
+        x_val = np.random.RandomState(0).rand(1, 8, 8, 2).astype(np.float32)
+        def func(x):
+            y = tf.compat.v1.image.resize_bicubic(x, [16, 16])
+            return tf.identity(y, name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val}, atol=1e-5)
+
     @check_opset_min_version(10, "resize scale can less than 1")
     def test_resize_nearest_neighbor2(self):
         x_shape = [1, 300, 20, 2]
