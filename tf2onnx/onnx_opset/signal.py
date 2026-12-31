@@ -113,6 +113,7 @@ class CommonFFTOp:
         zero = ctx.make_const(name=utils.make_name('FFT_zero'),
                               np_val=np.array([0], dtype=np.int64))
 
+        reshape_final_shape = None
         if axis is None:
             consumers = ctx.find_output_consumers(node.output[0])
             consumer_types = set(op.type for op in consumers)
@@ -147,6 +148,8 @@ class CommonFFTOp:
                         'Concat', [two.name, belly.output[0], minus_one.name],
                         name=utils.make_name('FFT_' + node_name + '_concatshape'),
                         attr={'axis': 0}).output[0]
+                    if shape is not None:
+                        reshape_final_shape = [2, *shape[:-1], -1]
                     if shape is not None and shape[-1] > 0:
                         shape_n = shape[-1]
                     else:
@@ -332,6 +335,7 @@ class CommonFFTOp:
         if reshape_final is not None:
             reshaped_last_node = ctx.make_node(
                 "Reshape", inputs=[last_node.output[0], reshape_final],
+                shapes=[reshape_final_shape] if reshape_final_shape is not None else None,
                 name=utils.make_name('CPLX_Reshape_' + node_name + 'rfft'))
         else:
             reshaped_last_node = last_node
