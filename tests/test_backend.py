@@ -3502,6 +3502,18 @@ class BackendTests(Tf2OnnxBackendTestBase):
         y_val = np.array(0.5, np.float32)
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: y_val})
 
+    @check_opset_min_version(11, "ScatterElements")
+    def test_adjust_saturation_channel_orders(self):
+        # every order of the three channels
+        x_val = np.array([[1, 2, 4], [1, 4, 2], [2, 1, 4], [2, 4, 1], [4, 1, 2], [4, 2, 1]],
+                         dtype=np.float32).reshape([2, 3, 3])
+        def func(x, y):
+            x_ = tf.image.adjust_saturation(x, y)
+            return tf.identity(x_, name=_TFOUTPUT)
+        for factor in [0.5, 1.0, 2.0]:
+            y_val = np.array(factor, np.float32)
+            self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: y_val})
+
     @check_opset_min_version(11, "GatherND")
     def test_adjust_hue(self):
         x_val = np.array([[1, 2, 3], [4, 4, 4], [10, 2, 1], [10, 1, 2],

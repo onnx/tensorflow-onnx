@@ -1620,8 +1620,8 @@ class AdjustSaturation:
         new_delta2 = ctx.make_node("Mul", [delta2, delta2_scale], op_name_scope=node.name).output[0]
         new_mid = ctx.make_node("Add", [new_min, new_delta2]).output[0]
         new_ordered = ctx.make_node("Concat", [max_c, new_mid, new_min], attr={'axis': -1}).output[0]
-        # Now put it back in order
-        result = ctx.make_node("GatherElements", [new_ordered, indices], attr={'axis': -1}).output[0]
+        # Now put it back in order: indices holds the original channel of each sorted value
+        result = ctx.make_node("ScatterElements", [images, indices, new_ordered], attr={'axis': -1}).output[0]
         ctx.replace_all_inputs(node.output[0], result)
         ctx.remove_node(node.name)
 
