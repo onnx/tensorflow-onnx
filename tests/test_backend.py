@@ -1594,6 +1594,13 @@ class BackendTests(Tf2OnnxBackendTestBase):
             return tf.identity(x_, name=_TFOUTPUT)
         self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: shape_val}, check_shape=True)
 
+    def test_rank_unknown_rank(self):
+        x_val = np.ones((2, 2), dtype=np.float32)
+        shape_val = np.array([2, 1, 2, 1, 1], dtype=np.int32)
+        def func(x, shape):
+            return tf.identity(tf.rank(tf.reshape(x, shape)), name=_TFOUTPUT)
+        self._run_test_case(func, [_OUTPUT], {_INPUT: x_val, _INPUT1: shape_val})
+
     @check_onnxruntime_incompatibility("Relu")
     def test_relu(self):
         x_val = np.array([0.5, 1.0, -0.5, -1.0], dtype=np.float32).reshape((2, 2))

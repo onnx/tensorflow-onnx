@@ -70,6 +70,16 @@ class Size:
             ctx.copy_shape(output_name, output_cast.output[0])
 
 
+@tf_op("Rank")
+class Rank:
+    @classmethod
+    def version_1(cls, ctx, node, **kwargs):
+        shape = ctx.make_node("Shape", node.input[:1], name=node.name + "_shape")
+        ctx.set_dtype(shape.output[0], onnx_pb.TensorProto.INT64)
+        node.type = "Size"
+        node.replace_inputs([shape.output[0]])
+        Size.version_1(ctx, node, **kwargs)
+
 @tf_op("Flatten")
 class Flatten:
     @classmethod
