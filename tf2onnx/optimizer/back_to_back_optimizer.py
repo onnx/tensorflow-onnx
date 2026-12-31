@@ -264,8 +264,13 @@ class BackToBackOptimizer(GraphOptimizerBase):
             return []
 
         node2 = consumer_nodes[0]
-        if node2.type != 'Reshape':
+        if node2.type != 'Reshape' or len(node2.input) != 2:
             return []
+
+        if not node2.get_attr_value("allowzero", 0):
+            shape = node2.inputs[1]
+            if not shape.is_const() or 0 in shape.get_tensor_value():
+                return []
 
         g.replace_inputs(node2, [node.input[0], node2.input[1]])
         g.remove_node(node.name)

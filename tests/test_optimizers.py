@@ -2803,6 +2803,22 @@ class OptimizerTests(Tf2OnnxBackendTestBase):
 
     # Const Dequantize Optimizer Tests End
 
+    @check_opset_min_version(5, "Reshape takes the shape as an input")
+    def test_reshape_back_to_back_runtime_shape(self):
+        nodes = [helper.make_node("Reshape", ["X", "first_shape"], ["Y"]),
+                 helper.make_node("Reshape", ["Y", "second_shape"], ["Z"])]
+        graph = helper.make_graph(
+            nodes,
+            "test-reshape-back-to-back-runtime-shape",
+            [helper.make_tensor_value_info("X", TensorProto.FLOAT, [2, 3]),
+             helper.make_tensor_value_info("second_shape", TensorProto.INT64, [2])],
+            [helper.make_tensor_value_info("Z", TensorProto.FLOAT, [None, None])],
+            [numpy_helper.from_array(np.array([3, 2], dtype=np.int64), "first_shape")],
+        )
+        inputs = {"X": np.arange(6, dtype=np.float32).reshape(2, 3),
+                  "second_shape": np.array([0, -1], dtype=np.int64)}
+        self.run_and_compare(["Z"], inputs, self.make_model(graph), "Reshape", 2)
+
     def test_transpose_back_to_back_non_const(self):
 
         node0 = helper.make_node("Transpose", ["u"], ["v"], perm=[0, 2, 3, 1], name="trans_0")
