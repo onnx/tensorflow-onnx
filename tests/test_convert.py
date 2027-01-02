@@ -3,6 +3,8 @@
 
 """ Test convert.py """
 
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -117,6 +119,24 @@ class Tf2OnnxConvertTest(unittest.TestCase):
                                        'Mul:0',
                                        '--output',
                                        'converted_graphdef_cut_output.onnx']))
+
+    def test_convert_outputs_with_shape(self):
+        """ a shape in --outputs stops with a clear error """
+        for outputs in ['pred:0[1,-1]', 'pred:[1,-1]', 'Mul:0,pred:0[1]']:
+            with self.subTest(outputs=outputs):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit):
+                    run_test_case(['',
+                                   '--input',
+                                   'tests/models/regression/graphdef/frozen.pb',
+                                   '--inputs',
+                                   'X:0',
+                                   '--outputs',
+                                   outputs,
+                                   '--output',
+                                   'converted_outputs_with_shape.onnx'])
+                self.assertIn("error: --outputs does not take a shape", stderr.getvalue())
+                self.assertIn("name:0", stderr.getvalue())
 
     @check_tf_min_version("2.2")
     def test_convert_tflite(self):
