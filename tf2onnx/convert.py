@@ -9,6 +9,7 @@ python -m tf2onnx.convert : api and commandline tool to convert a tensorflow mod
 
 import argparse
 import os
+import re
 import sys
 
 from packaging.version import Version
@@ -135,6 +136,8 @@ def get_args():
     if args.inputs:
         args.inputs, args.shape_override = utils.split_nodename_and_shape(args.inputs)
     if args.outputs:
+        if re.search(r"\[[\-\d,]+\]", args.outputs):
+            parser.error("--outputs does not take a shape, expected name:0 but got %s" % args.outputs)
         args.outputs = args.outputs.split(",")
     if args.ignore_default:
         args.ignore_default = args.ignore_default.split(",")
